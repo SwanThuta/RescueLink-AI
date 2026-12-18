@@ -1,378 +1,768 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nearby/nearby.dart';
-import 'package:universal_ble/universal_ble.dart';
 
-import 'probe_packet.dart';
+import 'app_controller.dart';
+import 'l10n/app_localizations.dart';
+import 'relay_link.dart';
+import 'relay_protocol.dart';
+import 'relay_store.dart';
 
-void main() => runApp(const RescueLinkProbeApp());
+const navy = Color(0xff142b3e);
+const green = Color(0xff076b50);
+const red = Color(0xffc01f29);
+const background = Color(0xfff3f6f8);
+const muted = Color(0xff526371);
 
-class RescueLinkProbeApp extends StatelessWidget {
-  const RescueLinkProbeApp({super.key});
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const RescueLinkBootstrap());
+}
 
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'RescueLink transport test',
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff18765f),
-        brightness: Brightness.dark,
+ThemeData appTheme(bool burmese) {
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(seedColor: green),
+    scaffoldBackgroundColor: background,
+  );
+  final text = base.textTheme.apply(
+    fontSizeFactor: burmese ? 1.08 : 1.0,
+    bodyColor: navy,
+    displayColor: navy,
+  );
+  final height = burmese ? 1.55 : 1.32;
+  return base.copyWith(
+    textTheme: text.copyWith(
+      bodyMedium: text.bodyMedium?.copyWith(height: height),
+      bodyLarge: text.bodyLarge?.copyWith(height: height),
+      labelLarge: text.labelLarge?.copyWith(height: height),
+      titleMedium: text.titleMedium?.copyWith(
+        height: height,
+        fontWeight: FontWeight.w700,
       ),
-      useMaterial3: true,
+      titleLarge: text.titleLarge?.copyWith(
+        height: height,
+        fontWeight: FontWeight.w800,
+      ),
     ),
-    home: const TransportProbeScreen(),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: navy,
+      foregroundColor: Colors.white,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      ),
+    ),
   );
 }
 
-class TransportProbeScreen extends StatefulWidget {
-  const TransportProbeScreen({super.key});
-
+class RescueLinkBootstrap extends StatefulWidget {
+  const RescueLinkBootstrap({super.key});
   @override
-  State<TransportProbeScreen> createState() => _TransportProbeScreenState();
+  State<RescueLinkBootstrap> createState() => _RescueLinkBootstrapState();
 }
 
-class _TransportProbeScreenState extends State<TransportProbeScreen> {
-  static const _serviceId = 'rescue-test';
+class _RescueLinkBootstrapState extends State<RescueLinkBootstrap> {
+  late Future<AppController> opening;
+  AppController? controller;
 
-  final _code = TextEditingController();
-  final _service = NearbyService(
-    localDisplayName: 'RescueLink ${Platform.operatingSystem}',
-  );
-  final _subscriptions = <StreamSubscription<dynamic>>[];
-  final _events = <String>[];
-  final _pending = <String, String>{};
-  final _received = <String>{};
-  List<Peer> _discovered = [];
-  DiscoveryStrategy _strategy = DiscoveryStrategy.bleOnly;
-  bool _busy = false;
-  bool _active = false;
-  int _confirmed = 0;
-  int _sequence = 0;
-  String? _sessionCode;
+  Future<AppController> _open() => AppController.open().then((value) {
+    controller = value;
+    return value;
+  });
 
   @override
   void initState() {
     super.initState();
-    _subscriptions.addAll([
-      _service.discoveredPeersStream.listen((peers) {
-        if (!mounted) return;
-        final previousIds = _discovered.map((peer) => peer.id).toSet();
-        setState(() => _discovered = peers);
-        for (final peer in peers) {
-          if (!previousIds.contains(peer.id)) {
-            _log(
-              'Discovered ${peer.displayName} [${peer.id}] via ${peer.discoveredVia.name}',
-            );
-          }
-        }
-      }, onError: (Object error) => _log('Discovery error: $error')),
-      _service.peerStateStream.listen((event) {
-        _log('Peer ${event.peer.id}: ${event.state.name}');
-      }, onError: (Object error) => _log('Connection error: $error')),
-      _service.payloadReceivedStream.listen((payload) {
-        unawaited(_receive(payload));
-      }, onError: (Object error) => _log('Receive error: $error')),
-      UniversalBle.availabilityStream.listen((state) {
-        _log('Bluetooth: ${state.name}');
-      }, onError: (Object error) => _log('Bluetooth error: $error')),
-    ]);
-    _events.add(
-      '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
-    );
-  }
-
-  void _log(String message) {
-    if (!mounted) return;
-    final time = DateTime.now().toLocal().toIso8601String().substring(11, 19);
-    setState(() {
-      _events.insert(0, '$time  $message');
-      if (_events.length > 150) _events.removeLast();
-    });
-  }
-
-  Future<void> _run(String operation, Future<void> Function() action) async {
-    if (_busy || !mounted) return;
-    setState(() => _busy = true);
-    _log('$operation…');
-    try {
-      await action();
-    } catch (error) {
-      _log('$operation failed: $error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _start({required bool advertise}) => _run(
-    advertise ? 'Start receiver' : 'Start discovery',
-    () async {
-      final code = _code.text.trim();
-      if (code.length < 12) {
-        throw StateError(
-          'Enter the same test passphrase (12+ characters) on both phones.',
-        );
-      }
-      if (_strategy != DiscoveryStrategy.networkOnly) {
-        await UniversalBle.requestPermissions();
-        _log('Bluetooth permissions granted');
-      }
-      _sessionCode = code;
-      if (advertise) {
-        await _service.startAdvertising(
-          options: AdvertisingOptions(
-            serviceId: _serviceId,
-            strategy: _strategy,
-            securityMode: SecurityMode.preSharedKey,
-            preSharedKey: code,
-          ),
-        );
-      } else {
-        await _service.startDiscovery(
-          options: DiscoveryOptions(serviceId: _serviceId, strategy: _strategy),
-        );
-      }
-      if (mounted) setState(() => _active = true);
-      _log(
-        advertise
-            ? 'Advertising via ${_strategy.name}'
-            : 'Scanning via ${_strategy.name}',
-      );
-    },
-  );
-
-  Future<void> _connect(Peer peer) => _run('Connect to ${peer.id}', () async {
-    final connected = await _service.requestConnection(
-      peer,
-      preSharedKey: _sessionCode,
-    );
-    _log(
-      connected
-          ? 'Authenticated connection established'
-          : 'Connection rejected or timed out',
-    );
-  });
-
-  Future<void> _stop() => _run('Stop nearby', () async {
-    await Future.wait([
-      _service.stopDiscovery(),
-      _service.stopAdvertising(),
-      _service.disconnectAll(),
-    ]);
-    if (mounted) {
-      setState(() {
-        _active = false;
-        _discovered = [];
-        _sessionCode = null;
-      });
-    }
-    _log('Nearby stopped');
-  });
-
-  Future<void> _send(
-    Peer peer, {
-    String? retryId,
-  }) => _run('Send test', () async {
-    final id =
-        retryId ??
-        '${_service.localPeerId}-${DateTime.now().millisecondsSinceEpoch}-${_sequence++}';
-    // Keep a probe pending until the exact peer returns its application receipt.
-    _pending[id] = peer.id;
-    await _service.sendBytes(peer.id, ProbePacket(ProbeKind.ping, id).encode());
-    _log('Sent $id; waiting for receipt from ${peer.id}');
-  });
-
-  Future<void> _receive(NearbyPayload payload) async {
-    final bytes = payload.bytes;
-    final peerId = payload.peerId;
-    if (payload.type != PayloadType.bytes || bytes == null || peerId == null) {
-      _log('Ignored non-test payload');
-      return;
-    }
-    try {
-      final packet = ProbePacket.decode(bytes);
-      if (packet.kind == ProbeKind.ping) {
-        final first = _received.add('$peerId/${packet.id}');
-        _log(
-          '${first ? 'Received' : 'Received duplicate'} ${packet.id} from $peerId',
-        );
-        await _service.sendBytes(
-          peerId,
-          ProbePacket(ProbeKind.receipt, packet.id).encode(),
-        );
-        _log('Returned receipt for ${packet.id}');
-      } else if (_pending[packet.id] == peerId) {
-        if (!mounted) return;
-        setState(() {
-          _pending.remove(packet.id);
-          _confirmed++;
-        });
-        _log('ROUND TRIP OK: ${packet.id}');
-      } else {
-        _log('Ignored unmatched or duplicate receipt from $peerId');
-      }
-    } catch (error) {
-      _log('Packet or receipt failed: $error');
-    }
+    opening = _open();
   }
 
   @override
   void dispose() {
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
-    unawaited(_service.dispose());
-    _code.dispose();
+    controller?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final peers = _service.connectedPeers;
-    final connectedIds = peers.map((peer) => peer.id).toSet();
-    return Scaffold(
-      appBar: AppBar(title: const Text('RescueLink · Offline test')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'Transport prototype',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Synthetic test messages only. Keep both apps open, turn off mobile data and disconnect internet Wi-Fi. Leave Bluetooth on.',
-            ),
-            const SizedBox(height: 20),
-            Text('Device ${_service.localPeerId}\n${Platform.operatingSystem}'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _code,
-              enabled: !_active && !_busy,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: const InputDecoration(
-                labelText: 'Shared test passphrase',
-                helperText: 'Enter the same 12+ characters on both phones.',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<DiscoveryStrategy>(
-              initialValue: _strategy,
-              decoration: const InputDecoration(
-                labelText: 'Transport',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: DiscoveryStrategy.bleOnly,
-                  child: Text('Bluetooth LE only'),
-                ),
-                DropdownMenuItem(
-                  value: DiscoveryStrategy.hybrid,
-                  child: Text('Bluetooth LE + local Wi-Fi'),
-                ),
-                DropdownMenuItem(
-                  value: DiscoveryStrategy.networkOnly,
-                  child: Text('Local Wi-Fi only'),
-                ),
-              ],
-              onChanged: _active || _busy
-                  ? null
-                  : (value) => setState(() => _strategy = value!),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _busy || _active
-                  ? null
-                  : () => _start(advertise: true),
-              child: const Text('Start receiver'),
-            ),
-            OutlinedButton(
-              onPressed: _busy || _active
-                  ? null
-                  : () => _start(advertise: false),
-              child: const Text('Find receiver'),
-            ),
-            OutlinedButton(
-              onPressed: _busy || !_active ? null : _stop,
-              child: const Text('Stop and disconnect'),
-            ),
-            if (_busy) const LinearProgressIndicator(),
-            const SizedBox(height: 20),
-            Text(
-              '${peers.length} connected · $_confirmed confirmed · ${_pending.length} pending',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final peer in _discovered.where(
-              (peer) => !connectedIds.contains(peer.id),
-            ))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(peer.displayName),
-                subtitle: Text('${peer.id} · ${peer.discoveredVia.name}'),
-                trailing: FilledButton.tonal(
-                  onPressed: _busy ? null : () => _connect(peer),
-                  child: const Text('Connect'),
-                ),
-              ),
-            for (final peer in peers) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(peer.displayName),
-                subtitle: Text('${peer.id} · connected'),
-                trailing: FilledButton(
-                  onPressed: _busy ? null : () => _send(peer),
-                  child: const Text('Send test'),
-                ),
-              ),
-              for (final entry in _pending.entries.where(
-                (entry) => entry.value == peer.id,
-              ))
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _send(peer, retryId: entry.key),
-                  child: Text('Retry ${entry.key}', softWrap: true),
-                ),
-            ],
-            const Divider(height: 32),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Connection log',
-                    style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) => FutureBuilder<AppController>(
+    future: opening,
+    builder: (context, snapshot) {
+      if (snapshot.hasData) return RescueLinkApp(controller: snapshot.data!);
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('my'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: appTheme(true),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              final s = AppLocalizations.of(context);
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.health_and_safety,
+                        size: 56,
+                        color: green,
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        snapshot.hasError ? s.error : s.loading,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 18),
+                      if (snapshot.hasError)
+                        FilledButton(
+                          onPressed: () => setState(() => opening = _open()),
+                          child: Text(s.reload),
+                        )
+                      else
+                        const CircularProgressIndicator(),
+                    ],
                   ),
                 ),
-                TextButton(
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(text: _events.reversed.join('\n')),
-                    );
-                    _log('Log copied');
-                  },
-                  child: const Text('Copy log'),
-                ),
-              ],
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class RescueLinkApp extends StatelessWidget {
+  const RescueLinkApp({super.key, required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'RescueLink',
+      locale: Locale(controller.language),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: appTheme(controller.language == 'my'),
+      home: RescueHome(controller: controller),
+    ),
+  );
+}
+
+class RescueHome extends StatefulWidget {
+  const RescueHome({super.key, required this.controller});
+  final AppController controller;
+  @override
+  State<RescueHome> createState() => _RescueHomeState();
+}
+
+class _RescueHomeState extends State<RescueHome> {
+  int tab = 0;
+  AppController get c => widget.controller;
+
+  void _snack(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _action(
+    Future<void> Function() action, [
+    String? success,
+  ]) async {
+    try {
+      await action();
+      if (success != null) _snack(success);
+    } catch (_) {
+      if (mounted) _snack(AppLocalizations.of(context).error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const Icon(
+              Icons.health_and_safety_outlined,
+              color: Color(0xff9ce6c7),
             ),
-            for (final event in _events)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SelectableText(
-                  event,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
+            const SizedBox(width: 10),
+            Text(
+              s.appTitle,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                _action(() => c.setLanguage(c.language == 'my' ? 'en' : 'my')),
+            child: Text(
+              c.language == 'my' ? 'EN' : 'မြန်မာ',
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              key: PageStorageKey(tab),
+              padding: const EdgeInsets.all(18),
+              children: [
+                Text(
+                  [s.citizen, s.rescueTeam, s.settings][tab],
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  s.testBuild,
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+                if (tab == 0) ..._citizen(s),
+                if (tab == 1) ..._rescue(s),
+                if (tab == 2) ..._settings(s),
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (value) => setState(() => tab = value),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.sos), label: s.citizen),
+          NavigationDestination(
+            icon: const Icon(Icons.health_and_safety_outlined),
+            label: s.rescueTeam,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            label: s.settings,
+          ),
+        ],
       ),
     );
   }
+
+  List<Widget> _citizen(AppLocalizations s) {
+    final requests = c.incidents.where((item) => !item.incoming).toList();
+    return [
+      _card([
+        _heading(s.needHelp),
+        Text(s.sosHelp),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: red,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 120),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+              ),
+            ),
+            onPressed: c.busy ? null : () => _action(c.sendSos, s.saved),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'SOS',
+                    style: TextStyle(
+                      fontSize: 42,
+                      fontWeight: FontWeight.w900,
+                      height: 1.2,
+                    ),
+                  ),
+                  Text(
+                    s.sendSos,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (c.team == null) ...[
+          const SizedBox(height: 12),
+          Text(s.teamSetupHelp, style: const TextStyle(color: muted)),
+          OutlinedButton(
+            onPressed: () => setState(() => tab = 2),
+            child: Text(s.teamSetup),
+          ),
+        ],
+      ]),
+      _relayCard(s),
+      _locationCard(s),
+      const SizedBox(height: 8),
+      _heading(s.requestHistory),
+      if (requests.isEmpty) _empty(Icons.history, s.emptyHistory),
+      for (final incident in requests) _incidentCard(s, incident),
+    ];
+  }
+
+  List<Widget> _rescue(AppLocalizations s) {
+    final requests = c.incidents.where((item) => item.incoming).toList();
+    return [
+      _relayCard(s),
+      _card([
+        _heading(s.teamCode),
+        OutlinedButton.icon(
+          onPressed: () => _action(
+            () => Clipboard.setData(
+              ClipboardData(text: c.identity.public.teamCode),
+            ),
+            s.copied,
+          ),
+          icon: const Icon(Icons.copy_outlined),
+          label: Text(s.copyTeam),
+        ),
+      ]),
+      _heading(s.rescueInbox),
+      if (requests.isEmpty) _empty(Icons.inbox_outlined, s.emptyInbox),
+      for (final incident in requests) _incidentCard(s, incident),
+    ];
+  }
+
+  Widget _relayCard(AppLocalizations s) {
+    final phase = switch (c.link.phase) {
+      LinkPhase.off => c.networkCode == null ? s.relaySetup : s.relayOff,
+      LinkPhase.searching => s.relaySearching,
+      LinkPhase.resting => s.relayRest,
+      LinkPhase.available => s.relayReady,
+      LinkPhase.error => s.relayError,
+    };
+    return _card([
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CircleAvatar(
+            backgroundColor: Color(0xffd7eee4),
+            foregroundColor: green,
+            child: Icon(Icons.bluetooth_connected),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _heading(s.offlineRelay),
+                Text(phase, style: const TextStyle(color: muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(child: _metric('${c.link.connectedCount}', s.connected)),
+          const SizedBox(width: 10),
+          Expanded(child: _metric('${c.queued}', s.forwardQueue)),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(s.helpFooter, style: const TextStyle(color: muted, fontSize: 12)),
+      if (c.networkCode == null || c.link.phase == LinkPhase.error)
+        OutlinedButton(
+          onPressed: () => setState(() => tab = 2),
+          child: Text(s.settings),
+        )
+      else if (c.relayEnabled)
+        TextButton.icon(
+          onPressed: c.searchNow,
+          icon: const Icon(Icons.radar),
+          label: Text(s.scanNow),
+        ),
+    ]);
+  }
+
+  Widget _metric(String number, String label) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          number,
+          style: const TextStyle(
+            color: green,
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(label, style: const TextStyle(fontSize: 12)),
+      ],
+    ),
+  );
+
+  Widget _locationCard(AppLocalizations s) => _card([
+    _heading(s.location),
+    if (c.fix == null)
+      Text(c.locationDenied ? s.locationDenied : s.locationNone)
+    else
+      _fixDetails(s, c.fix!),
+    if (c.locationFailed)
+      Text(s.locationFailed, style: const TextStyle(color: muted)),
+    if (c.locating) const LinearProgressIndicator(),
+    OutlinedButton.icon(
+      onPressed: c.locating ? null : () => _action(c.updateLocation),
+      icon: const Icon(Icons.my_location),
+      label: Text(c.locating ? s.locationWait : s.locationUpdate),
+    ),
+    Text(s.locationHelp, style: const TextStyle(color: muted, fontSize: 12)),
+  ]);
+
+  Widget _fixDetails(AppLocalizations s, LocationFix fix) {
+    final coordinates =
+        '${fix.latitude.toStringAsFixed(5)}, ${fix.longitude.toStringAsFixed(5)}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(s.locationSaved),
+        SelectableText(coordinates, textDirection: TextDirection.ltr),
+        Text(
+          '${s.accuracy} ±${fix.accuracy.toStringAsFixed(0)} ${s.meters} · ${_time(fix.capturedAt)}',
+          style: const TextStyle(fontSize: 12, color: muted),
+        ),
+        if (fix.isStale)
+          Text(
+            s.staleLocation,
+            style: const TextStyle(color: Color(0xff875000)),
+          ),
+        TextButton.icon(
+          onPressed: () => _action(
+            () => Clipboard.setData(ClipboardData(text: coordinates)),
+            s.copied,
+          ),
+          icon: const Icon(Icons.copy_outlined, size: 16),
+          label: Text(s.copyCoords),
+        ),
+      ],
+    );
+  }
+
+  String _time(int milliseconds) {
+    final date = DateTime.fromMillisecondsSinceEpoch(milliseconds).toLocal();
+    final l = MaterialLocalizations.of(context);
+    return '${l.formatShortDate(date)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+  }
+
+  Widget _incidentCard(AppLocalizations s, Incident item) {
+    final delivery = switch (item.delivery) {
+      DeliveryStage.pending => s.pending,
+      DeliveryStage.relayed => s.relayed,
+      DeliveryStage.delivered => s.delivered,
+    };
+    return _card([
+      Row(
+        children: [
+          Expanded(child: _heading(s.incident)),
+          Text(
+            item.id.substring(0, 8).toUpperCase(),
+            style: const TextStyle(color: muted, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+      Text(_time(item.createdAt), style: const TextStyle(color: muted)),
+      const Divider(height: 24),
+      _status(s.delivery, delivery, item.delivery == DeliveryStage.delivered),
+      const SizedBox(height: 8),
+      _status(
+        s.response,
+        item.acknowledged ? s.acknowledged : s.waitingRescue,
+        item.acknowledged,
+      ),
+      if (item.expired && !item.acknowledged)
+        Text(s.expired, style: const TextStyle(color: red)),
+      const SizedBox(height: 10),
+      if (item.location != null)
+        _fixDetails(s, item.location!)
+      else
+        Text(s.locationUnavailable, style: const TextStyle(color: muted)),
+      if (item.incoming && !item.acknowledged)
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: c.busy
+                ? null
+                : () => _action(() => c.acknowledge(item.id), s.acknowledged),
+            icon: const Icon(Icons.check_circle_outline),
+            label: Text(s.ackAction),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _status(String title, String value, bool positive) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: const TextStyle(fontSize: 12, color: muted)),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            positive ? Icons.check_circle : Icons.schedule,
+            size: 18,
+            color: positive ? green : const Color(0xff875000),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: positive ? green : navy,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  List<Widget> _settings(AppLocalizations s) => [
+    _card([
+      _heading(s.language),
+      Wrap(
+        spacing: 10,
+        children: [
+          ChoiceChip(
+            label: Text(s.burmese),
+            selected: c.language == 'my',
+            onSelected: (_) => _action(() => c.setLanguage('my')),
+          ),
+          ChoiceChip(
+            label: Text(s.english),
+            selected: c.language == 'en',
+            onSelected: (_) => _action(() => c.setLanguage('en')),
+          ),
+        ],
+      ),
+    ]),
+    _card([
+      _heading(s.nearbyNetwork),
+      Text(s.networkHelp),
+      const SizedBox(height: 8),
+      Text(
+        c.networkCode == null ? s.relaySetup : s.settingsSaved,
+        style: const TextStyle(color: muted),
+      ),
+      OutlinedButton(
+        onPressed: () => _editValue(
+          title: s.networkKey,
+          hint: s.networkHelp,
+          actionLabel: s.saveNetwork,
+          secret: true,
+          action: c.configureNetwork,
+          invalid: s.networkInvalid,
+        ),
+        child: Text(s.saveNetwork),
+      ),
+      const Divider(height: 24),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(s.offlineRelay),
+        subtitle: Text(s.relayHelp),
+        value: c.relayEnabled,
+        onChanged: (value) => _action(() => c.setRelay(value)),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(s.lowPower),
+        subtitle: Text(s.lowPowerHelp),
+        value: c.lowPower,
+        onChanged: (value) => _action(() => c.setLowPower(value)),
+      ),
+      Text(s.radioMode),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(s.bleOnly),
+            selected: c.strategy == DiscoveryStrategy.bleOnly,
+            onSelected: (_) =>
+                _action(() => c.setStrategy(DiscoveryStrategy.bleOnly)),
+          ),
+          ChoiceChip(
+            label: Text(s.hybrid),
+            selected: c.strategy == DiscoveryStrategy.hybrid,
+            onSelected: (_) =>
+                _action(() => c.setStrategy(DiscoveryStrategy.hybrid)),
+          ),
+        ],
+      ),
+    ]),
+    _card([
+      _heading(s.teamCode),
+      Text(c.team == null ? s.noTeam : s.teamTrusted),
+      if (c.team != null)
+        SelectableText(c.team!.id.substring(0, 12).toUpperCase()),
+      OutlinedButton(
+        onPressed: () => _editValue(
+          title: s.pasteTeam,
+          hint: s.teamHint,
+          actionLabel: s.saveTeam,
+          action: c.setTeam,
+          invalid: s.invalidTeam,
+        ),
+        child: Text(s.pasteTeam),
+      ),
+      TextButton.icon(
+        onPressed: () => _action(
+          () => Clipboard.setData(
+            ClipboardData(text: c.identity.public.teamCode),
+          ),
+          s.copied,
+        ),
+        icon: const Icon(Icons.copy_outlined),
+        label: Text(s.copyTeam),
+      ),
+    ]),
+    _card([
+      _heading(s.diagnostics),
+      TextButton.icon(
+        onPressed: () => _action(
+          () => Clipboard.setData(
+            ClipboardData(text: c.events.reversed.join('\n')),
+          ),
+          s.copied,
+        ),
+        icon: const Icon(Icons.copy_outlined),
+        label: Text(s.copyLog),
+      ),
+      for (final event in c.events.take(12))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: SelectableText(
+            event,
+            style: const TextStyle(fontSize: 11, color: muted),
+          ),
+        ),
+    ]),
+  ];
+
+  Future<void> _editValue({
+    required String title,
+    required String hint,
+    required String actionLabel,
+    required Future<void> Function(String) action,
+    required String invalid,
+    bool secret = false,
+  }) async {
+    final s = AppLocalizations.of(context);
+    var value = '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(hint),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (text) => value = text,
+                obscureText: secret,
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLines: secret ? 1 : 4,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: title,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, value),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await action(result);
+      _snack(s.settingsSaved);
+    } on FormatException {
+      _snack(invalid);
+    } catch (_) {
+      _snack(s.error);
+    }
+  }
+
+  Widget _heading(String text) =>
+      Text(text, style: Theme.of(context).textTheme.titleLarge);
+
+  Widget _card(List<Widget> children) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xffdfe7eb)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    ),
+  );
+
+  Widget _empty(IconData icon, String label) => _card([
+    Center(
+      child: Column(
+        children: [
+          Icon(icon, color: muted, size: 36),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: muted),
+          ),
+        ],
+      ),
+    ),
+  ]);
 }

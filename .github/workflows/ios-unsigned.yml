@@ -1,12 +1,6 @@
 name: Build unsigned iOS IPA
 
 on:
-  push:
-    branches:
-      - codex/flutter-offline-relay
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/ios-unsigned.yml'
   workflow_dispatch:
 
 permissions:

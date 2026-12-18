@@ -2,14 +2,26 @@
 
 The interface and architecture below are proposals for implementing [spec.md](spec.md) after context review.
 
-## Flutter pivot and offline prototype
+## Flutter Android focus and offline prototype
 
-- Implement the app in Flutter and Dart, sharing localization, SOS identifiers, persistent storage, and direct receipt behavior across Android and iOS.
-- First evaluate an existing cross-platform Flutter plugin. The first experimental candidate is `nearby` 0.2.2, using BLE GATT and local Wi-Fi across both platforms. Verify discovery, peer identity, two-way byte messages, disconnects, and concurrent sessions. The chosen product transport remains open pending physical-device tests. Use Flutter plugins for platform communication.
-- Keep the shared SOS protocol, trust checks, persistent outbox, relay queue, and status lifecycle in Flutter/Dart. Use Drift/SQLite for persistence. Keep transport endpoints transient and stable device identities independent of them.
-- Run a small transport proof of concept first. Test Android–Android, Android–iOS in both directions, and iOS–iOS with internet disabled and both apps open. Capture platform, OS, permissions, connection stage, errors, and success/failure. Then test relay and concurrent multi-device intake.
+### Android implementation milestone 0.2.0
+
+- The Burmese-first Flutter app provides Citizen, Rescue Team and Settings screens. English is selectable; language-specific typography and wrapping are used. Each phone can relay regardless of its selected screen. Test teams are enrolled by public key and phones share a test network passphrase. This pilot does not have production credential issuance.
+- The Dart relay engine persists incidents, encrypted envelopes and per-peer receipts in SQLite. It uses signed, recipient-encrypted SOS and status envelopes, stable IDs, a 72-hour lifetime and an eight-hop limit. A receipt is produced after the receiver commits its local transaction. Delivery progress and signed team acknowledgement are distinct.
+- A phone can save a basic SOS without GPS or an enrolled team. It queues transfer once a team key has been assigned. The app retains the last permitted GPS fix, including accuracy and capture time. Cached fixes may be stale; the interface displays the timestamp and offers a bounded location refresh.
+- Foreground discovery defaults to two-second scans followed by approximately eight seconds of rest, with small random jitter. Advertising and existing connections can remain available during pauses. An urgent SOS or manual search opens a longer scan window. Background operation and 24–48-hour endurance require separate implementation and hardware measurements.
+- The PC test exercises independent database-backed protocol nodes. Physical radio, multi-device connection limits, GPS behavior and battery measurements are team-member acceptance tests.
+
+### P1 gateway upload
+
+When connectivity becomes available, any participating phone with a stored SOS should attempt an idempotent upload to the central rescue service. The same SOS ID must identify direct offline, relay and gateway arrivals; the server deduplicates them. SOS coordinates, accuracy and capture time remain encrypted during relay. A future version of the packet must support an authorized server recipient so a gateway can upload without reading the citizen's location. A server receipt confirms upload only, while an authenticated rescue team response confirms acknowledgement. Interrupted uploads remain queued with backoff and offline forwarding continues. The gateway requires the P1 backend and authorized server keys, so it is a planned integration.
+
+- Implement the app in Flutter and Dart. **Android on Windows is the current development target.** Share localization, SOS identifiers, persistent storage, and receipt behavior in Dart so iOS can reuse them later.
+- Keep radio and simulation behind the same Dart protocol. Retain the `nearby` 0.2.2 experiment for physical Android BLE GATT and local Wi-Fi. Use a [simulated nearby transport](#simulated-android-virtual-device-relay-test) on the PC to exercise relay logic deterministically. Recent emulator releases also support virtual networking and radio simulation; validate those capabilities separately from physical phones. [Android Emulator networking](https://developer.android.com/studio/run/emulator-networking)
+- Keep the shared SOS protocol, trust checks, persistent outbox, relay queue, and status lifecycle in Flutter/Dart. Use sqflite/SQLite for persistence. Keep transport endpoints transient and stable device identities independent of them.
+- Sequence: two virtual nodes for direct exchange, then three or more for simulated relay and concurrent intake. Run the Android emulator UI with independent app installations as resources allow. Test physical Android–Android exchange whenever two phones are available. Capture node, AVD or device name, API or OS, transport mode, permissions, connection stage, errors and outcome. iOS and mixed-platform radio tests are deferred.
 - The P0 prototype uses locally enrolled test team identities and sample township data. Administrator website, server APIs, online delivery, production organization approval, and the local coordinator tool are P1. No online service is a prerequisite for the P0 round trip.
-- Develop and test Android on Windows. Arrange macOS/Xcode access for iOS builds and signed device testing. Mixed-platform radio behavior must be checked on physical phones.
+- Develop and test Android on Windows with Android Studio / the Android SDK and multiple AVDs. Physical Android phones remain required for radio validation. Do not treat emulator simulation as proof of BLE or Wi-Fi Direct.
 
 ## App screens and references
 
@@ -30,7 +42,7 @@ Start with the One-Touch SOS flow on both phones. Internationalization (i18n) pr
 
 - Use **မြန်မာ** by default, with **English** selectable from either role. Save the selection on each device across restarts.
 - Port the existing Burmese and English Android string resources to Flutter ARB resources using generated localization. Bundle both languages, use English fallback, and keep protocol/status identifiers independent of translated text.
-- Define separate Flutter text styles for Burmese and English. Use 16/15 body-size and 5/2 extra-line-spacing values as initial design targets, then validate appropriate font size, line height, wrapping, expandable buttons, and glyph rendering on both platforms and with system text scaling.
+- Define separate Flutter text styles for Burmese and English. Use 16/15 body-size and 5/2 extra-line-spacing values as initial design targets, then validate appropriate font size, line height, wrapping, expandable buttons, and glyph rendering on Android emulators and physical Android phones with system text scaling. Repeat on iOS when that milestone reopens.
 - Keep `sos_id`, team codes, coordinates, timestamps, and status codes stable in storage and messages. For example, an `acknowledged` update always carries the same status code, while each phone shows the wording for its chosen language. Use the report's actual `language` where known independently of the interface language.
 
 ### First translation pass
@@ -48,7 +60,7 @@ Ask a native Burmese speaker and a rescue team reviewer to check the emergency w
 
 1. Run one phone in Burmese and the other in English with internet disabled. Send and acknowledge the same SOS and verify that both screens display equivalent states under the same SOS ID.
 2. Switch the app language while a request is pending. Reopen the app and verify that the language choice and SOS history persist and that transfer can resume if the screen is recreated.
-3. Review Burmese rendering on pilot phones at normal and large text sizes. Check combining marks, wrapped labels, missing glyphs, TalkBack and VoiceOver labels. Test permission denial, failed delivery, and missing GPS in both languages. Every critical message should have reviewed wording in both resource sets.
+3. Review Burmese rendering on Android emulators and pilot Android phones at normal and large text sizes. Check combining marks, wrapped labels, missing glyphs, and TalkBack labels. Test permission denial, failed delivery, and missing GPS in both languages. Every critical message should have reviewed wording in both resource sets. Repeat VoiceOver checks when iOS work resumes.
 
 ## P0 user flows
 
@@ -183,7 +195,7 @@ Save pending SOS requests locally and retain their IDs across retries and transp
 
 ## P0 direct offline communication
 
-This flow uses the Flutter transport candidate for direct test-message exchange between Android and iOS phones. The Android APK is built; mixed-platform direct exchange and the later four-phone hardware test require physical-device validation.
+This flow uses the Flutter transport candidate for direct test-message exchange on Android. The Android APK is built. Exercise the protocol on two logical devices and two Android emulators, and confirm radios on physical Android phones as available. Mixed-platform and iOS direct exchange remain deferred.
 
 ### Discover and connect
 
@@ -222,7 +234,7 @@ Target a star-shaped intake topology if the validated Flutter transport supports
 
 The planned hub will reserve a bounded number of sessions, decline excess sessions, and release idle ones while checking its outbox. Persist queued requests and acknowledgements in SQLite across reconnects and language switches. The phone test will establish practical session limits on pilot devices.
 
-Use one rescue phone and three citizen phones with internet off. Send three SOS requests close together and verify that the rescue inbox shows three distinct incidents. Acknowledge them in a different order and confirm each citizen receives only the update for their own SOS. Run the reconnect test with one citizen disconnected during acknowledgement. For the busy test, temporarily cap the hub at two connections and confirm that a waiting request resumes as capacity returns, with one saved incident and one copy of each update.
+First run this on four Android emulators using the simulated transport and explicit in-range links. Then repeat on physical Android phones with internet off. Send three SOS requests close together and verify that the rescue inbox shows three distinct incidents. Acknowledge them in a different order and confirm each citizen receives only the update for their own SOS. Run the reconnect test with one citizen disconnected during acknowledgement. For the busy test, temporarily cap the hub at two connections and confirm that a waiting request resumes as capacity returns, with one saved incident and one copy of each update.
 
 ## P0 multi-hop relay
 
@@ -248,15 +260,65 @@ Multi-hop relay lets nearby phones carry messages between a citizen device and a
 
 **Example from concept image 4** — A sends an SOS to B, B later encounters C, and C later encounters the rescue team D. The team's acknowledgement travels D → C → B → A on later contacts. A shows **Relayed** after B saves the SOS and **Acknowledged** after the verified team update reaches A.
 
+### Simulated Android virtual-device relay test
+
+Use this plan on a Windows PC without needing a supply of phones. The deterministic simulated nearby transport exercises the real Dart SOS protocol, persistent queues, hop receipts and status lifecycle. Android Emulator 36.5 and later also supports a shared virtual Wi-Fi network, and modern emulator images support simulated Bluetooth on API 31+. On this PC the installed emulator is 37.3.10 with an API 37 image. The existing probe can first be tried over virtual local Wi-Fi, with virtual BLE as an optional transport experiment. [Interconnecting emulator instances](https://developer.android.com/studio/run/emulator-networking-interconnect) · [Emulator networking capabilities](https://developer.android.com/studio/run/emulator-networking)
+
+The simulated transport replaces discovery and byte exchange only. The common application code still authenticates messages, persists them before receipts, retries them and verifies team updates. Every virtual device has its own stable test identity, trust state, independent queue and SQLite store. Record simulation, emulator plugin testing and physical radio testing as separate results.
+
+#### PC test levels
+
+| Level | Devices and transport | What to verify |
+| --- | --- | --- |
+| Dart simulation | Three or more independent logical nodes in one test process, with a controllable clock and link events | Relay logic, queues, restart from persisted storage, exact receipts, retry, expiry, duplicate suppression, and correct status progression. Run quickly without launching emulators. |
+| Android emulator integration | Start with two AVDs, then three or four when memory permits | Screens, file persistence across app restarts, permissions UI, and the same application protocol using the simulated link adapter. Optionally try the real candidate over virtual Wi-Fi/BLE and record results separately. |
+| Physical Android | Two phones when available, then three or four for relay or concurrent intake | Real discovery, permissions, range, radio interruptions, device compatibility, and actual rescue acknowledgement round trips. |
+
+Use logical-node tests as the resource-light fallback if three or four AVDs cannot run simultaneously. They can exercise independent device state without requiring multiple Android processes. Keep the physical test tasks open until the required phones are available.
+
+#### Host and emulator setup
+
+1. On Windows, use Flutter 3.50 or newer, the Android SDK and Android Emulator. Create two AVDs first, then add `RelayB` or a third citizen as needed. Name the relay-test AVDs `CitizenA`, `RelayB`, and `RescueC`. Prefer the same API levels as pilot phones, with the installed API 37 image available as a starting point. Allocate RAM and disk according to PC capacity.
+2. Install the same debug build on each AVD (`flutter install` with the device ID or `adb -s <emulator> install`). Confirm each has a stable test identity and a separate app store.
+3. Treat public internet as unavailable for the SOS path. Disable mobile data and public internet access while keeping the local host link active for simulation. Do not use a backend or FCM. For virtual Wi-Fi experiments, leave the shared virtual Wi-Fi link enabled.
+4. Route AVD simulated hops through a PC-only debug link:
+   - Prefer a small local broker reached at the emulator host alias `10.0.2.2` where supported. It forwards opaque bytes only for currently allowed pairs, with no message persistence or rescue decision logic. A local connectivity matrix controls contact changes and fault injection.
+   - The in-process Dart variant uses an in-memory link scheduler with the same topology and fault controls.
+   - Start with only A–B allowed. Switch to B–C, then A–B again. Keep A–C disabled throughout.
+   - Exclude the simulation controls from field builds.
+
+Keep the simulated transport behind the same send, receipt, retry, and identity interfaces as the later `nearby` plugin. Testers should be able to copy connection diagnostics from each emulator, including current in-range peers and last hop result.
+
+#### Two-emulator direct rehearsal
+
+Before the three-device relay, run two AVDs as citizen and rescue with a simulated link enabled. Send a test SOS (or the current synthetic probe if SOS screens are not ready), confirm a matching receipt, then reverse direction. Disable the simulated link mid-transfer, re-enable it, and confirm the original IDs retry. A mismatched test passphrase or identity must not complete a verified exchange.
+
+#### Three-device store-and-forward
+
+1. Assign roles: guest citizen on A, opted-in relay on B, pre-enrolled test rescue on C. Keep A and C out of simulated range for the entire test. Only B is in range of one endpoint at a time.
+2. Enable A–B only. Create a One-Touch SOS on A and record its `sos_id`. Confirm B persists the envelope before issuing a hop receipt, then confirm A shows **Relayed** and is still awaiting a rescue response. Disable A–B. Force-stop or reopen the relay app on B and confirm the SOS remains queued.
+3. Enable B–C only. Confirm C opens one incident under the original `sos_id`. Acknowledge on C. Confirm B saves the signed team update for return, then disable B–C.
+4. Enable A–B only. Confirm A displays **Acknowledged** only after it verifies the team update under the original `sos_id` and `update_id`. Capture those IDs and each emulator's delivery and rescue status.
+5. Repeat with a simulated disconnect before a hop receipt, once outbound and once on the return acknowledgement. On reconnection, the sender retries the same message identity and each device still has one incident and one copy of the update.
+6. Negative checks on the same three AVDs: leave A–C disabled and confirm they never complete a direct exchange; reject an unsigned or wrong-team acknowledgement; a second copy of the same `sos_id` does not create a second incident.
+
+Record logical node or AVD names, API levels, simulated transport mode, and failure stage. In addition to disconnects, inject delayed and duplicate packets, a corrupted or wrong-team update, expired messages, and a looped forwarding attempt. Confirm verified status never regresses, hop limits are enforced, and originals remain queued when delivery is unconfirmed. If three emulators cannot run together, use three independent logical nodes for the full protocol scenario and use one or two emulators for UI and storage checks.
+
+#### Four-device concurrent intake
+
+When two- and three-device runs pass, simulate one rescue and three citizen devices, using four logical nodes or four AVDs when practical. Give the rescue hub a bounded simulated session limit. Send three SOS requests close together, acknowledge in a different order, and confirm each citizen receives only its own update. Cap the hub at two simulated links and confirm the waiting request resumes without duplicating incidents.
+
 ### Three-phone offline relay test
 
-1. Use a guest citizen phone A, an opted-in relay phone B, and a pre-enrolled test rescue phone C. Include both Android and iOS among the three phones, rotating roles in subsequent runs. Turn off internet access on all three and keep the Nearby radios enabled. Keep A and C beyond direct range for the entire test. Move B so it connects to one endpoint at a time.
+Run this on **physical Android phones** after the emulator simulation passes. It uses the real nearby radios, not the host-mediated link.
+
+1. Use a guest citizen phone A, an opted-in relay phone B, and a pre-enrolled test rescue phone C. Turn off internet access on all three and keep the Nearby radios enabled. Keep A and C beyond direct range for the entire test. Move B so it connects to one endpoint at a time. iOS is not part of this Android milestone.
 2. With B near A, send a One-Touch SOS and record its ID. Confirm A shows **Relayed** after B saves it. A should still be waiting for a rescue response. Disconnect B from A and reopen the relay app before approaching C to check that the SOS stayed queued.
 3. Bring B near C. Confirm C receives one incident under the original SOS ID. Acknowledge it on C, check that B saves the team response for return, and disconnect B from C.
 4. Return B to A. Confirm A displays **Acknowledged** only after verifying the team's update under the original SOS ID. Capture the SOS ID, update ID, and each device's status during the round trip.
 5. Repeat with a disconnect before a hop receipt, once on the outbound SOS and once on the return acknowledgement. On reconnection, check that the sender retries the same message and that the recipient still has one incident and one copy of the update.
 
-The [four-phone concurrent intake test](#multi-device-sos-intake) checks concurrent direct intake. The three-phone test checks delivery across separate encounters.
+The [four-device concurrent intake test](#multi-device-sos-intake) checks concurrent direct intake. The three-device tests check delivery across separate encounters. Emulator simulation comes first; physical Android radios come second.
 
 ## P1 full offline media transfer
 
@@ -618,10 +680,10 @@ For an illustrative Maubin walkthrough, the shortest ambulance route crosses a b
 
 | Area | Candidate |
 | --- | --- |
-| Mobile app and local storage | Flutter, Dart, Drift / SQLite |
+| Mobile app and local storage | Flutter, Dart, sqflite / SQLite |
 | Localization and location | Flutter ARB/gen-l10n, Geolocator candidate |
 | Backend and geospatial storage | Python, FastAPI, PostgreSQL with PostGIS |
-| Offline transfer | Flutter `nearby` 0.2.2 BLE/local Wi-Fi experiment, pending physical-device validation |
+| Offline transfer | Simulated nearby transport on Android emulators for protocol tests; Flutter `nearby` 0.2.2 BLE/local Wi-Fi experiment on physical Android, pending radio validation |
 | Online alerts · P1 | Firebase Cloud Messaging |
 | Offline maps and township boundaries | MapLibre and GeoJSON |
 | Speech, language, and image processing · P1 | Other team's Burmese speech-to-text component, lightweight custom Burmese NLP, and MobileNet / LiteRT |
@@ -634,8 +696,8 @@ For an illustrative Maubin walkthrough, the shortest ambulance route crosses a b
 - Confirm the administrator website's access scopes, who may approve or revoke credentials, what evidence is needed for approval, and the credential format, lifetime, refresh window, and offline handoff rules.
 - Confirm the first-install trust data, who may act as a local coordinator, the device tool and in-person checks they use, delegation and temporary credential limits, and how administrators resolve conflicts after reconnection.
 - Define how a guest device proves its identity when it reconnects, the permission prompts and background discovery behavior, receipt format, and retry timing. Review how to represent status corrections, incident reopening, and conflicting team updates during a handoff.
-- Measure simultaneous direct connections on pilot phones and choose intake limits, retry delays, and when to release idle connections.
-- For P0 relay, define how phones opt in, how protected messages and return references work offline, which paths are eligible, and what expiry, hop, and storage limits apply.
+- Measure simultaneous direct connections first on Android emulators with the simulated transport, then on pilot Android phones, and choose intake limits, retry delays, and when to release idle connections.
+- For P0 relay, define how phones opt in, how protected messages and return references work offline, which paths are eligible, and what expiry, hop, and storage limits apply. Confirm the emulator in-range control and host-broker approach used for the simulated Android virtual-device test.
 - Define which AI processing must run offline, direct offline limits for report text and transcripts, and whether later AI results should sync to an already delivered SOS. Agree on how to assess Burmese transcription, text extraction, and image classification on target devices.
 - Confirm the first-launch language choice, Burmese emergency glossary, township display names, and whether pilot devices need a bundled Myanmar font or legacy text support.
 - For P1 compression, agree on payload limits, the time budget, and how to evaluate whether Burmese summaries preserve critical facts and uncertainty.

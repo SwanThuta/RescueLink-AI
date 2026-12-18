@@ -1,31 +1,47 @@
 # RescueLink AI
 
-RescueLink AI is a disaster response app planned for Android and iOS in Myanmar. A citizen can send an SOS without an account. A rescue team can receive it, see where help is needed, and send back an update. When internet is unavailable, nearby phones can exchange the SOS and response directly or carry them through intermediate phones.
+RescueLink AI is a disaster response app for Myanmar. A citizen can send an SOS without an account. A rescue team can receive it, see where help is needed, and send back an update. When internet is unavailable, nearby phones can exchange the SOS and response directly or carry them through intermediate phones.
 
-**Stage** — Flutter transport prototype in `codex/flutter-offline-relay`, based on `main`. The first milestone is direct offline Android/iOS test-message exchange. The candidate plugin is `nearby` 0.2.2 (BLE and local Wi-Fi). The priority remains cross-platform offline SOS and acknowledgement relay. Administrator and server features are P1; another team will develop Burmese speech-to-text for later integration.
+**Stage** — Flutter **Android** development on Windows in `codex/flutter-offline-relay`, based on `main`. The active milestone is offline SOS and acknowledgement relay on Android using simulated virtual devices on the PC, with physical Android testing assigned to team members. iOS remains in the shared codebase for a later milestone. Administrator and server features are P1; another team will develop Burmese speech-to-text for later integration.
 
-## Flutter transport prototype
+## Flutter Android prototype
 
-The Flutter project is in `mobile/`. The signed Android debug APK is available at `mobile/build/app/outputs/flutter-apk/app-debug.apk` (version 0.1.0, application label **RescueLink Offline Test**). The prototype sends synthetic test packets and matching application receipts. It keeps a foreground connection log that teammates can copy for debugging. Physical Android/iOS transport tests remain pending.
+Version 0.2.0 is the first real SOS and relay implementation. The APK is built at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Burmese is the default language; select English in Settings. The app saves guest SOS requests locally, exchanges encrypted messages, stores them for later forwarding and returns verified test-team acknowledgements.
 
-1. Open `mobile/` in a Flutter-enabled IDE, or run `flutter pub get` from that directory. Use Flutter 3.50 or newer (the prototype uses Flutter 3.50.3). Build the Android debug APK using `flutter build apk --debug`; build and run the iOS target on macOS with Xcode, configured device signing and an attached iPhone.
-2. Install the same prototype on each phone. Use a shared test passphrase of at least 12 characters on both devices. Turn mobile data off and disconnect from internet-providing Wi-Fi. Keep the apps open and the radios needed for the selected test enabled.
-3. Select **Bluetooth LE only** on both phones for the first test, turn Wi-Fi off, choose **Start receiver** on one and **Find receiver** on the other, and grant requested permissions. Tap **Connect** once a peer appears. On older Android phones, the system may require Location to be enabled for BLE scanning.
-4. When connected, send a test message from either phone. The receiver returns a matching receipt. The sender must display **ROUND TRIP OK** before counting the exchange as successful. Repeat in the other direction.
-5. Repeat with Android/Android, Android/iPhone with each phone taking the receiver role, and iPhone/iPhone. Try mismatched test passphrases and check that no connection is accepted. Stop and reconnect with matching passphrases; retry any still-pending probe using its original ID.
-6. Try hybrid with both radios enabled and local Wi-Fi only on a shared local network without an internet uplink. If something fails, copy and share the connection log from both phones and record their models and OS versions.
+Build on Windows from `mobile/` with Flutter 3.50.3: `flutter pub get`, `flutter analyze`, `flutter test`, then `flutter build apk --debug`.
 
-The three-phone store-and-forward relay is the next feature after direct transport validation. Real SOS requests, production credentials, and the persistent relay queue are later milestones.
+### Team testing on Android phones
 
-### Free iPhone test installation from Windows
+1. Install the same APK on all phones and open Settings. Use the same shared test passphrase (12 or more characters) on each device. Grant nearby permissions, enable Bluetooth and keep the app open. Default to Bluetooth LE; internet is not needed.
+2. On the rescue phone, copy its team public key in Settings. On the citizen phone, import that key as the test rescue team. A relay-only phone needs the shared network passphrase, but does not need the team key.
+3. Turn off mobile data and Wi-Fi. On the citizen phone, refresh location if possible and tap SOS. Without a location, the request is still saved. Test direct transfer first, then carry the SOS via the relay phone with citizen and rescue out of direct range.
+4. The rescue phone receives the SOS and can acknowledge it. Bring the relay back to the citizen if needed. Confirm the same SOS ID and the citizen's acknowledgement. Try disconnecting before the receipt and reconnecting; requests remain queued.
+5. Record phone model, Android version, permissions, discovery/connection stage and the copyable diagnostics when a problem occurs. The older diagnostic interface is available through `flutter run -t lib/probe_app.dart`.
 
-The [unsigned iOS workflow](.github/workflows/ios-unsigned.yml) builds the release-mode device app on a GitHub macOS runner when Flutter files or the workflow change on `codex/flutter-offline-relay`. It packages the arm64 app as an unsigned IPA and uploads the `rescuelink-ios-unsigned` artifact. Open the repository's [Actions tab](https://github.com/SwanThuta/RescueLink-AI/actions), select the successful **Build unsigned iOS IPA** run, download its artifact, and extract the IPA. The verified 0.1.0 test IPA has been extracted locally to `mobile/build/ios/ipa/RescueLink-Offline-Test-0.1.0-unsigned.ipa`. [Successful build and artifact](https://github.com/SwanThuta/RescueLink-AI/actions/runs/50289250503)
+Cached GPS includes capture time and accuracy. Foreground power saving scans briefly with pauses, with an urgent search on SOS. Background relay, battery endurance and physical radio compatibility require team testing. Automatic gateway upload is planned with the later backend, including server-side deduplication and an authorized encrypted server recipient.
 
-Use [Sideloadly](https://sideloadly.io/) on Windows to sign and install the extracted IPA with a free Apple Account. Connect and unlock an iPhone over USB, grant the requested device trust, and enable Developer Mode as prompted. Each tester can use their own Apple Account. Free provisioning expires after seven days, so refresh or re-sign the app before it expires. See [Apple's personal team limitations](https://developer.apple.com/help/account/basics/about-your-developer-account). Internet is needed to sign and install; disable internet after the installation for the Bluetooth-only round-trip test.
+### Simulated offline relay on virtual devices
+
+Use a simulated nearby transport on the PC for deterministic store-and-forward relay tests. Start with independent Dart virtual nodes to keep PC resource use low. The installed Android Emulator 37.3.10 also supports recent virtual networking features, including shared Wi-Fi. Use AVDs for app-level integration testing and separate virtual radio experiments. [Android Emulator networking](https://developer.android.com/studio/run/emulator-networking)
+
+Full planned procedure: [simulated Android virtual-device relay test](design.md#simulated-android-virtual-device-relay-test).
+
+1. Create three independent logical devices (citizen, relay, rescue) in the simulated test process. For app integration, start two AVDs, then add a third when the PC can support it. Install the same debug build on each.
+2. Keep public internet off for the SOS path. Use the planned simulated link scheduler or local-only host broker (`10.0.2.2` for the emulator host alias) so only selected pairs can exchange bytes. Keep the citizen and rescue out of direct simulated range throughout.
+3. Enable citizen–relay only, send a One-Touch SOS, confirm the citizen shows **Relayed**, then disable that link and confirm the relay still has the queued message after an app restart.
+4. Enable relay–rescue only, acknowledge on the rescue device, then disable that link.
+5. Enable citizen–relay only. The citizen shows **Acknowledged** only after it verifies the team update under the original SOS ID.
+6. Repeat with a simulated drop before a hop receipt in each direction. Record AVD names, API levels, and that the transport was simulated.
+
+Run the physical [three-phone offline relay test](design.md#three-phone-offline-relay-test) after the simulated relay succeeds and three Android phones are available. Until then, use logical-node and emulator results for development and two available phones for real direct-radio checks.
+
+### Deferred iOS milestone
+
+The existing iOS source and [unsigned IPA workflow](.github/workflows/ios-unsigned.yml) remain in the repository for later work. [Previous successful iOS build](https://github.com/SwanThuta/RescueLink-AI/actions/runs/50289250503). The Android plan does not require installing or testing the IPA. The iOS workflow is manual-only for the deferred milestone.
 
 ## Proposed contest demo
 
-The primary planned contest demonstration is the [three-phone offline relay test](design.md#three-phone-offline-relay-test) with Android and iOS represented. Disable internet access and keep the required radios enabled. Send a guest One-Touch SOS while the citizen and rescue phones are out of direct range. An intermediate phone carries the message to the pre-enrolled test rescue team and returns the signed acknowledgement under the same SOS ID. Also run the four-phone concurrent direct intake test and check reconnects and duplicate handling. Use sample Maubin data and locally enrolled test identities. Server features and speech-to-text integration follow later.
+The primary planned contest demonstration is the three-device offline relay with internet disabled. For development, rehearse it on Android emulators, then on physical Android phones. An intermediate device carries a guest One-Touch SOS to a pre-enrolled test rescue team and returns the signed acknowledgement under the same SOS ID. Also run the four-device concurrent direct intake test and check reconnects and duplicate handling. Use sample Maubin data and locally enrolled test identities. iOS representation, server features, and speech-to-text integration follow later.
 
 The project scope comes from the supplied RescueLink AI brief and four concept images. Maubin examples are illustrative. The official contest rubric, deadlines, and submission requirements are open pending organizer materials.
 
@@ -34,6 +50,6 @@ The project scope comes from the supplied RescueLink AI brief and four concept i
 | File | Purpose |
 | --- | --- |
 | [spec.md](spec.md) | Product requirements, priorities, and P0 acceptance scenarios |
-| [design.md](design.md) | Screen concepts, routing, transport, SOS data, and candidate stack |
+| [design.md](design.md) | Screen concepts, routing, transport, emulator relay test, SOS data, and candidate stack |
 | [agent.md](agent.md) | Instructions for updating the project context and for future development |
 | [todo.md](todo.md) | Milestones and test checklist |

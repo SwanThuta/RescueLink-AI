@@ -1,10 +1,10 @@
 # RescueLink AI specification
 
-**Project stage** — The Flutter two-phone transport prototype is built for Android, with an iOS project ready for signed device testing. Cross-platform offline SOS and acknowledgement relay is the primary product milestone, following physical-device validation of direct transport.
+**Project stage** — Current development focuses on the Flutter app for **Android**, built and tested on Windows. iOS is deferred. The next engineering milestone is simulated multi-hop relay on the PC, with physical Android radio validation when phones are available. This revision covers planning only.
 
 ## Goal and users
 
-Enable people in Myanmar to request disaster assistance and receive rescue updates when internet access is disrupted. One Flutter app serves both roles on Android and iOS.
+Enable people in Myanmar to request disaster assistance and receive rescue updates when internet access is disrupted. One Flutter app serves both roles. **Build and validate Android first**; keep a shared Dart codebase so iOS can follow without a second protocol.
 
 | Role | Capabilities | Access |
 | --- | --- | --- |
@@ -33,17 +33,20 @@ Every SOS has a unique ID, creation timestamp, and delivery status. Include coor
 
 | Priority | Feature | Planned scope |
 | --- | --- | --- |
-| P0 · Essential | Citizen and Rescue Team app | One Flutter app for Android and iOS with both roles, guest emergency SOS and pre-enrolled test rescue identities. |
+| P0 · Essential | Citizen and Rescue Team app | One Flutter Android app with both roles, guest emergency SOS and pre-enrolled test rescue identities. iOS is a later platform milestone. |
 | P0 · Essential | One-Touch SOS | Create a preset help request without AI and include GPS when available. |
 | P0 · Essential | Burmese and English interface | Provide both languages for One-Touch SOS and offline status. |
 | P0 · Essential | GPS location | Attach coordinates and accuracy when available. Keep basic SOS creation available when GPS is unavailable. |
+| P0 · Essential | Cached offline GPS | Keep the last permitted GPS fix, accuracy and capture time. Attach it without waiting for a new satellite fix and show when it is stale. |
+| P0 · Essential | Power-conscious relay discovery | Default to 2-second scan windows and approximately 8-second pauses in the foreground, with an urgent search option. Measure endurance on physical Android devices before setting battery-life targets. |
 | P0 · Essential | Offline township matching | Resolve GPS coordinates using preloaded GeoJSON and look up the verified team in the cached directory. |
-| P0 · Essential | Direct offline SOS transfer | Discover nearby phones and exchange messages without internet across Android and iOS. Support multiple direct citizen connections where the validated transport permits. |
+| P0 · Essential | Direct offline SOS transfer | Discover nearby Android phones and exchange messages without internet. Support multiple direct citizen connections where the validated transport permits. Confirm the same protocol later on iOS. |
 | P0 · Essential | Multi-hop relay | Store, carry, and forward One-Touch SOS requests, team delivery receipts, and verified rescue updates through intermediate phones. |
 | P0 · Essential | Two-way offline rescue status | Return verified team updates to the originating citizen under the same SOS ID, directly or through relays. |
 | P0 · Essential | Basic offline security | Use pre-enrolled test team keys, authenticate each exchange and team update, and protect citizen location and relayed content. No server or administrator website dependency for the P0 test. |
 | P1 · Important | Administrator, server and credential administration | Organization approval, team accounts, issuance, renewal, revocation, and local coordinator workflow. |
 | P1 · Important | Online SOS communication | Match incidents on the server, deliver SOS requests to verified teams, and return status updates to citizens. |
+| P1 · Important | Gateway upload | Any participating phone with internet can submit an authorized encrypted SOS to the central rescue map under its original ID. Persist upload retries and continue offline relay. |
 | P1 · Important | Burmese Text SOS | Accept Burmese text and extract emergency details. |
 | P1 · Important | Burmese Voice SOS | Integrate the other team's Burmese speech-to-text component and extract emergency details from the transcript. |
 | P1 · Important | Image SOS | Accept an image and classify visible hazard cues. |
@@ -57,20 +60,20 @@ Every SOS has a unique ID, creation timestamp, and delivery status. Include coor
 
 | Component | Technology | Role |
 | --- | --- | --- |
-| Mobile app | Flutter and Dart | Shared Citizen and Rescue Team experiences on Android and iOS |
+| Mobile app | Flutter and Dart | Shared Citizen and Rescue Team experiences. **Android is the current development and test target**; iOS uses the same codebase later. |
 | Localization | Flutter gen-l10n and ARB resources | Burmese-first UI, English fallback, and language-specific text styles |
-| On-device database | Drift with SQLite | Persist SOS requests, status updates, outgoing messages, and routing data for offline use |
+| On-device database | sqflite with SQLite | Persist SOS requests, status updates, outgoing messages, and routing data for offline use |
 | Location | Geolocator candidate | Capture optional coordinates and accuracy |
 | Backend | Python and FastAPI | Online SOS intake, team access, routing, and status updates |
 | Server database | PostgreSQL with PostGIS | Incident and team records, township boundaries, and online geospatial matching |
 | Online notifications | Firebase Cloud Messaging | Alert devices to new incidents or status updates recorded by the backend |
-| Offline transfer | Cross-platform Flutter BLE/local Wi-Fi plugin, pending validation | The first experiment evaluates `nearby` 0.2.2; exchange test messages before choosing a transport for P0 SOS and relays. Use an interoperable plugin rather than writing custom platform code. |
+| Offline transfer | Flutter `nearby` 0.2.2 candidate and a PC simulated transport | Test store-and-forward with independent virtual devices in Dart and Android Virtual Devices. Validate real BLE/local Wi-Fi using available physical Android phones. |
 | Maps and boundary data | MapLibre and GeoJSON | Display locations and distribute versioned township boundaries for offline matching |
 | Burmese voice and text | Other team's speech-to-text component and lightweight Burmese NLP candidate | Agree on the speech-to-text interface and integrate its output in P1 |
 | Image classification | MobileNet with LiteRT | Identify visible hazard cues |
 | Model training | Python and PyTorch | Train and evaluate models using suitable Burmese and hazard datasets |
 
-Flutter is the planned application framework. Package selection and support on real Android and iOS phones must be validated before the relay implementation. The basic SOS flow works independently of internet and model availability.
+Flutter is the application framework. Develop Android on Windows. Validate relay protocol, queues and status using simulated virtual devices; exercise the real app with Android emulators as PC capacity allows. Test the radio plugin whenever two physical Android phones are available. Physical three-phone relay and multi-device intake tests remain pilot acceptance scenarios and do not block protocol development. The basic SOS flow works independently of internet and model availability.
 
 ## Proposed database design
 
@@ -107,9 +110,9 @@ Write outgoing SOS or status changes together with their outbox entries so a res
 1. A guest creates a One-Touch SOS with AI unavailable. With no reachable connection, it is saved and shown as pending. With no GPS, the guest can still create a basic SOS.
 2. With internet disabled, the sample Maubin coordinates resolve to a verified Maubin team. Once the fallback policy is approved, test the neighboring-township path separately.
 3. With internet disabled on both devices, the citizen sends a direct SOS to a nearby verified team device and receives a direct rescue status update under the same SOS ID.
-4. In the [three-phone offline relay test](design.md#three-phone-offline-relay-test), keep the citizen and rescue phones out of direct range. An intermediate phone stores and carries the SOS to the rescue phone, then carries the team's verified acknowledgement back under the original SOS ID. The citizen sees **Relayed** after the intermediate phone saves the SOS and **Acknowledged** only after the team's response arrives.
+4. In the [simulated Android virtual-device relay test](design.md#simulated-android-virtual-device-relay-test), run three independent logical devices on the PC. Start with Dart tests, then use three Android emulators when practical. Keep the citizen and rescue virtual devices out of simulated range. The intermediate device stores and carries the SOS, then carries the team's verified acknowledgement back under the original SOS ID. The citizen sees **Relayed** after the relay saves the SOS and **Acknowledged** only after the team's response arrives. Repeat on physical phones when three are available using the [three-phone offline relay test](design.md#three-phone-offline-relay-test).
 5. Retries across a disconnect and duplicate arrivals by direct or relay paths leave one incident per SOS ID and one update per update ID. An unauthorized device cannot issue a status update that the citizen app treats as verified.
-6. Repeat direct tests with Android–Android, Android–iOS in both role directions, and iOS–iOS. Run the three-phone relay test with both platforms represented and repeat the four-phone concurrent intake test. Record devices, OS versions, failure stage, and outcomes. These P0 tests use local test trust and no server.
+6. Repeat the direct exchange on two Android emulators and two physical Android phones when available. Simulate three-device relay and four-device concurrent intake before later physical tests. Record logical device or AVD names, API or OS versions, simulated or real-radio transport, failure stage and outcomes. Keep simulated and physical test results distinct. These P0 tests use local test trust and no server. iOS pairings are deferred.
 
 ## P1 acceptance scenarios
 
