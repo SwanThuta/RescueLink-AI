@@ -8,7 +8,7 @@ Current milestone — test the Flutter two-phone offline transport prototype on 
 
 - [x] Create the Flutter branch from `main` and transfer the planning files.
 - [x] Install Flutter 3.50.3 and initialize the Android/iOS project in `mobile/` on Windows.
-- [ ] Run the GitHub Actions macOS workflow to produce an unsigned iOS IPA and verify the artifact.
+- [x] Run the GitHub Actions macOS workflow to produce an unsigned iOS IPA and verify the artifact. The iPhone release build, analysis, packet tests, ARM64 check, permissions, and archive verification passed. [Successful run](https://github.com/SwanThuta/RescueLink-AI/actions/runs/50289250503)
 - [ ] Install the IPA on an iPhone from Windows using Sideloadly and a free Apple Account. Confirm that the app opens, permissions work, and the seven-day signing renewal is understood.
 - [ ] Validate the `nearby` plugin experiment for interoperable Android/iOS discovery, peer identity, bytes, receipts, disconnect callbacks, and multiple connections. Custom native integration is outside the current plan.
 - [x] Implement the foreground test-message/receipt prototype with BLE-only, local Wi-Fi and hybrid modes, a shared test passphrase, and copyable connection diagnostics. Flutter analysis and packet tests pass.
