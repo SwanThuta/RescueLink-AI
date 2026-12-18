@@ -4,8 +4,8 @@ The interface and architecture below are proposals for implementing [spec.md](sp
 
 ## Flutter pivot and offline prototype
 
-- Preserve the Kotlin `0.3-demo` as a reference for screens, Burmese strings, SOS IDs, persistent storage, and direct receipt behavior. Future application implementation is planned in Flutter and Dart.
-- First evaluate an existing cross-platform Flutter plugin. The first experimental candidate is `nearby` 0.2.2, using interoperable BLE GATT and local Wi-Fi rather than Google Nearby's platform SDK. The older Google Nearby Flutter wrappers reviewed use either incompatible iOS transport or older Android build tooling. Verify discovery, peer identity, two-way byte messages, disconnects, and concurrent sessions. The chosen product transport remains open pending physical-device tests. No custom Kotlin or Swift integration is planned.
+- Implement the app in Flutter and Dart, sharing localization, SOS identifiers, persistent storage, and direct receipt behavior across Android and iOS.
+- First evaluate an existing cross-platform Flutter plugin. The first experimental candidate is `nearby` 0.2.2, using BLE GATT and local Wi-Fi across both platforms. Verify discovery, peer identity, two-way byte messages, disconnects, and concurrent sessions. The chosen product transport remains open pending physical-device tests. Use Flutter plugins for platform communication.
 - Keep the shared SOS protocol, trust checks, persistent outbox, relay queue, and status lifecycle in Flutter/Dart. Use Drift/SQLite for persistence. Keep transport endpoints transient and stable device identities independent of them.
 - Run a small transport proof of concept first. Test Android–Android, Android–iOS in both directions, and iOS–iOS with internet disabled and both apps open. Capture platform, OS, permissions, connection stage, errors, and success/failure. Then test relay and concurrent multi-device intake.
 - The P0 prototype uses locally enrolled test team identities and sample township data. Administrator website, server APIs, online delivery, production organization approval, and the local coordinator tool are P1. No online service is a prerequisite for the P0 round trip.
@@ -28,9 +28,9 @@ Start with the One-Touch SOS flow on both phones. Internationalization (i18n) pr
 
 ### Language choice and Flutter resources
 
-- Preserve the `0.3-demo` behavior where **မြန်မာ** opens by default and **English** can be selected from either role. Save the selection on each device across restarts.
+- Use **မြန်မာ** by default, with **English** selectable from either role. Save the selection on each device across restarts.
 - Port the existing Burmese and English Android string resources to Flutter ARB resources using generated localization. Bundle both languages, use English fallback, and keep protocol/status identifiers independent of translated text.
-- Define separate Flutter text styles for Burmese and English. Use the existing 16/15 body-size and 5/2 extra-line-spacing values as visual reference, then validate appropriate font size, line height, wrapping, expandable buttons, and glyph rendering on both platforms and with system text scaling.
+- Define separate Flutter text styles for Burmese and English. Use 16/15 body-size and 5/2 extra-line-spacing values as initial design targets, then validate appropriate font size, line height, wrapping, expandable buttons, and glyph rendering on both platforms and with system text scaling.
 - Keep `sos_id`, team codes, coordinates, timestamps, and status codes stable in storage and messages. For example, an `acknowledged` update always carries the same status code, while each phone shows the wording for its chosen language. Use the report's actual `language` where known independently of the interface language.
 
 ### First translation pass
@@ -183,7 +183,7 @@ Save pending SOS requests locally and retain their IDs across retries and transp
 
 ## P0 direct offline communication
 
-This flow targets an interoperable Flutter nearby plugin for direct exchange between Android and iOS phones. The Kotlin `0.2-demo` uses one connection at a time and `0.3-demo` adds [Nearby Star mode](#multi-device-sos-intake-in-nearby-star-mode). Those are reference implementations; the Flutter transport and four-phone hardware test are pending.
+This flow uses the Flutter transport candidate for direct test-message exchange between Android and iOS phones. The Android APK is built; mixed-platform direct exchange and the later four-phone hardware test require physical-device validation.
 
 ### Discover and connect
 
@@ -209,9 +209,9 @@ A nearby connection or a completed send attempt still leaves delivery unconfirme
 
 For the contest demo, disconnect the devices after the team saves the SOS but before the citizen receives the receipt. On reconnect, verify that the team has one incident and the citizen sees delivery confirmed. Repeat with a team status update and its return receipt.
 
-### Multi-device SOS intake in Nearby Star mode
+### Multi-device SOS intake
 
-Target a star-shaped intake topology if the validated Flutter transport supports multiple independent sessions concurrently. The Kotlin reference used Nearby `P2P_STAR`; the first Flutter transport candidate uses BLE/LAN connections, so its concurrency and capacity must be measured separately. The rescue phone advertises as the hub, and each nearby citizen phone discovers it and opens its own direct connection. Keep the rescue phone available for new connections while it has capacity, even if a team member is reviewing another SOS. Authenticate each session before exchanging incident details.
+Target a star-shaped intake topology if the validated Flutter transport supports multiple independent sessions concurrently. Measure the concurrency and capacity of the Flutter BLE/LAN transport candidate on pilot phones. The rescue phone advertises as the hub, and each nearby citizen phone discovers it and opens its own direct connection. Keep the rescue phone available for new connections while it has capacity, even if a team member is reviewing another SOS. Authenticate each session before exchanging incident details.
 
 | Situation | Proposed behavior |
 | --- | --- |
@@ -220,7 +220,7 @@ Target a star-shaped intake topology if the validated Flutter transport supports
 | The team taps **Acknowledge SOS** | Save the update with its `update_id`, `sos_id`, and the incident's originating device identity. Send it only to that device on its active connection, then wait for its matching receipt. Other citizens' connections and queued updates continue independently. |
 | The originating citizen has disconnected | Keep the update queued for that device. When it reconnects, verify the saved device association and send the same update on its new connection. Nearby endpoint IDs identify active connections. Persist the authenticated device identity to recognize a returning guest. |
 
-The `0.3-demo` hub reserves up to four sessions, including those being verified. It declines excess sessions and releases idle ones as the foreground app checks its outbox. The app keeps queued requests and acknowledgements in SQLite across reconnects and language switches. The phone test will establish the practical capacity on pilot devices.
+The planned hub will reserve a bounded number of sessions, decline excess sessions, and release idle ones while checking its outbox. Persist queued requests and acknowledgements in SQLite across reconnects and language switches. The phone test will establish practical session limits on pilot devices.
 
 Use one rescue phone and three citizen phones with internet off. Send three SOS requests close together and verify that the rescue inbox shows three distinct incidents. Acknowledge them in a different order and confirm each citizen receives only the update for their own SOS. Run the reconnect test with one citizen disconnected during acknowledgement. For the busy test, temporarily cap the hub at two connections and confirm that a waiting request resumes as capacity returns, with one saved incident and one copy of each update.
 
@@ -256,7 +256,7 @@ Multi-hop relay lets nearby phones carry messages between a citizen device and a
 4. Return B to A. Confirm A displays **Acknowledged** only after verifying the team's update under the original SOS ID. Capture the SOS ID, update ID, and each device's status during the round trip.
 5. Repeat with a disconnect before a hop receipt, once on the outbound SOS and once on the return acknowledgement. On reconnection, check that the sender retries the same message and that the recipient still has one incident and one copy of the update.
 
-The [four-phone Nearby Star test](#multi-device-sos-intake-in-nearby-star-mode) checks concurrent direct intake. The three-phone test checks delivery across separate encounters.
+The [four-phone concurrent intake test](#multi-device-sos-intake) checks concurrent direct intake. The three-phone test checks delivery across separate encounters.
 
 ## P1 full offline media transfer
 
@@ -634,7 +634,7 @@ For an illustrative Maubin walkthrough, the shortest ambulance route crosses a b
 - Confirm the administrator website's access scopes, who may approve or revoke credentials, what evidence is needed for approval, and the credential format, lifetime, refresh window, and offline handoff rules.
 - Confirm the first-install trust data, who may act as a local coordinator, the device tool and in-person checks they use, delegation and temporary credential limits, and how administrators resolve conflicts after reconnection.
 - Define how a guest device proves its identity when it reconnects, the permission prompts and background discovery behavior, receipt format, and retry timing. Review how to represent status corrections, incident reopening, and conflicting team updates during a handoff.
-- Measure simultaneous Nearby Star connections on pilot phones and choose intake limits, retry delays, and when to release idle connections.
+- Measure simultaneous direct connections on pilot phones and choose intake limits, retry delays, and when to release idle connections.
 - For P0 relay, define how phones opt in, how protected messages and return references work offline, which paths are eligible, and what expiry, hop, and storage limits apply.
 - Define which AI processing must run offline, direct offline limits for report text and transcripts, and whether later AI results should sync to an already delivered SOS. Agree on how to assess Burmese transcription, text extraction, and image classification on target devices.
 - Confirm the first-launch language choice, Burmese emergency glossary, township display names, and whether pilot devices need a bundled Myanmar font or legacy text support.

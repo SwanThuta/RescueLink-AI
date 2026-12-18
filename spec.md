@@ -1,6 +1,6 @@
 # RescueLink AI specification
 
-**Project stage** — The Kotlin `0.3-demo` is the Android reference prototype. Flutter development begins with a two-phone transport experiment for Android and iOS. Cross-platform offline SOS and acknowledgement relay is the primary product milestone, following physical-device validation of direct transport.
+**Project stage** — The Flutter two-phone transport prototype is built for Android, with an iOS project ready for signed device testing. Cross-platform offline SOS and acknowledgement relay is the primary product milestone, following physical-device validation of direct transport.
 
 ## Goal and users
 

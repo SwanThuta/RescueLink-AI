@@ -1,50 +1,27 @@
 # RescueLink AI to-do
 
-Current milestone — build the Flutter two-phone offline transport experiment. Verify Android/iOS direct exchange before beginning multi-hop SOS and acknowledgement relay. The Kotlin `0.3-demo` remains the reference prototype on its existing branch.
+Current milestone — test the Flutter two-phone offline transport prototype on Android and iOS before beginning multi-hop SOS and acknowledgement relay.
 
-[Android Studio and phone test setup](readme.md#build-and-try-the-demo) · [Project priorities](spec.md#priorities) · [Design](design.md)
-
-## Kotlin reference prototype · Historical checks
-
-- [x] Build the citizen and rescue team screens with local SOS and acknowledgement storage.
-- [x] Replace manual Bluetooth pairing with in-app Nearby discovery and build the signed `0.2-demo` APK.
-- [x] Confirm one tester's two-phone setup can send a guest One-Touch SOS and receive its acknowledgement over Nearby Connections with internet off.
-- [x] Confirm the exchange can resume after a disconnect on the working setup.
-- [x] ~~Retest the second tester's blocked setup on `0.2-demo`.~~ Deferred to next-build compatibility testing. Cause unconfirmed.
-- [x] ~~Retest the third tester's blocked setup on `0.2-demo`.~~ Deferred to next-build compatibility testing. Cause unconfirmed.
-
-### Kotlin localization reference
-
-- [x] Implement the [Burmese and English i18n plan](design.md#p0-burmese-and-english-localization) for both One-Touch screens and the offline status flow. Set Burmese as the default with English fallback and separate typography.
-- [ ] Review Burmese emergency wording with a native speaker and rescue team, then run the two-phone test with each phone set to a different language.
-- [ ] Check line wrapping, Myanmar glyphs, and TalkBack on phones at normal and large text sizes.
-
-### Kotlin Nearby Star reference
-
-- [x] Implement the [Nearby Star flow](design.md#multi-device-sos-intake-in-nearby-star-mode) with the rescue phone as the hub and a separate session for each citizen.
-- [x] Save incoming requests independently and send a delivery receipt after saving. A repeat with the same SOS ID and originating device uses the existing incident.
-- [x] Handle a busy rescue phone. Keep unconfirmed SOS requests **Pending**, stagger retries, and accept waiting phones as slots open.
-- [x] Persist each acknowledgement with its update ID, SOS ID, and originating device identity. Retry when the same verified device reconnects.
-- [x] Assemble the signed `0.3-demo` APK and check the Star session registry for peer isolation, capacity, and reconnect behavior.
-- [ ] Record the unresolved Kotlin hardware compatibility failures; retain the successful baseline and the pending hardware checks for comparison.
+[Flutter and phone test setup](readme.md#flutter-transport-prototype) · [Project priorities](spec.md#priorities) · [Design](design.md)
 
 ## P0 · Flutter cross-platform transport validation
 
-- [x] Create a separate Flutter branch from `main`, transfer planning files and retain the Kotlin reference branch.
+- [x] Create the Flutter branch from `main` and transfer the planning files.
 - [x] Install Flutter 3.50.3 and initialize the Android/iOS project in `mobile/` on Windows.
 - [ ] Arrange a macOS/Xcode build environment for signed iOS phone tests; confirm how teammates will receive test builds.
 - [ ] Validate the `nearby` plugin experiment for interoperable Android/iOS discovery, peer identity, bytes, receipts, disconnect callbacks, and multiple connections. Custom native integration is outside the current plan.
 - [x] Implement the foreground test-message/receipt prototype with BLE-only, local Wi-Fi and hybrid modes, a shared test passphrase, and copyable connection diagnostics. Flutter analysis and packet tests pass.
+- [x] Build and verify the signed Android transport APK (version 0.1.0).
 - [ ] Test Android–Android, Android–iOS in both directions, and iOS–iOS. Disable internet, keep required radios enabled, and record device models, OS versions, permissions and failure stages. Include mismatched passphrases, disconnection and retry.
-- [ ] Retest previously blocked Android phone setups against this prototype. Compare actual results before committing to the transport.
+- [ ] Test across several Android models and OS versions. Compare actual results before choosing the transport.
 
 ## P0 · Flutter One-Touch SOS and local storage
 
-- [ ] Port citizen and rescue screens, guest SOS, stable IDs, optional GPS, and persistent outbox to Flutter/Dart and Drift/SQLite.
-- [ ] Port Burmese and English localization, with Burmese default, English fallback, separate typography, wrapping and accessible labels. Review wording and rendering at normal and large text sizes across both platforms.
+- [ ] Implement citizen and rescue screens, guest SOS, stable IDs, optional GPS, and a persistent outbox using Flutter/Dart and Drift/SQLite.
+- [ ] Implement Burmese and English localization, with Burmese default, English fallback, separate typography, wrapping and accessible labels. Review wording and rendering at normal and large text sizes across both platforms.
 - [ ] Implement local test-team enrollment and protected device keys, authenticated message exchange and signed team updates. Keep demo/test identities scoped to the prototype.
 - [ ] Check that SOS saving works with missing GPS or permission denial. Retry after reconnecting with the original ID.
-- [ ] Run the four-phone offline Star/concurrent-intake test with one rescue phone and three citizens, including both platforms. Acknowledge requests in a different order and confirm each update reaches its original citizen.
+- [ ] Run the four-phone concurrent offline intake test with one rescue phone and three citizens, including both platforms. Acknowledge requests in a different order and confirm each update reaches its original citizen.
 - [ ] Exercise a busy rescue phone, pending intake, and reconnecting after acknowledging a disconnected citizen. Confirm saved IDs and independent delivery.
 
 ## P0 · Relay SOS requests and acknowledgements offline
