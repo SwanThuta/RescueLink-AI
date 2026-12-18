@@ -11,6 +11,7 @@ Current milestone — real Flutter **Android** SOS and relay development on Wind
 - [x] Implement the foreground Android test-message/receipt prototype with BLE-only, local Wi-Fi and hybrid modes, a shared test passphrase, and copyable connection diagnostics. Flutter analysis and packet tests pass.
 - [x] Build and verify the signed Android transport APK (version 0.1.0).
 - [x] Build and verify the signed Android SOS and relay APK (version 0.2.0). Flutter analysis and the protocol tests pass.
+- [x] Build and verify the signed Android 0.3.0 release APK with the connected-device foreground service. Analysis and all four automated tests pass.
 - [ ] Define and implement a simulated transport for independent Dart test nodes, with a controllable contact matrix, clock, message loss, duplicate delivery, and reconnects. Share the production send/receipt/retry interfaces.
 - [x] Run the three-node protocol test with separate stores and identities, a lost SOS hop receipt, persisted relay restart, duplicate reports and out-of-order response delivery.
 - [ ] Create two named Android AVDs on the Windows PC, install the debug APK, and add a third (`CitizenA`, `RelayB`, `RescueC`) if resources permit. Connect AVDs through the planned local-only debug transport. Try the existing probe over virtual local Wi-Fi separately.
@@ -29,7 +30,9 @@ Current milestone — real Flutter **Android** SOS and relay development on Wind
 - [x] Implement local test-team enrollment and protected device keys, authenticated message exchange and signed team updates. Keep demo/test identities scoped to the prototype.
 - [x] Cache the last permitted GPS fix with its accuracy and capture time; allow SOS without a fresh fix.
 - [x] Implement foreground low-power discovery with 2-second scan windows and approximately 8-second rest periods.
-- [ ] Implement and evaluate Android screen-off relay and background execution with appropriate user-visible controls. Measure scan reliability and battery endurance over a 24–48-hour blackout scenario on physical phones.
+- [x] Implement screen-off relay in a user-visible Android connected-device foreground service. Use a native filtered low-power BLE scan, no persistent CPU/Wi-Fi lock, bounded transfer retries, idle-session release and reconnect cooldown.
+- [x] Verify separate UI/service database connections, closing and reopening the UI connection, and persistent acknowledgement delivery in the Dart protocol test.
+- [ ] Team test screen-off relay, background app switching, notification Stop, Bluetooth toggling and reopening after system interruption on multiple Android phones. Measure battery endurance over a 24–48-hour blackout scenario.
 - [x] Verify the protocol saves and delivers an SOS without GPS, and retries after reconnecting with the original ID.
 - [ ] Verify permission denial and cached GPS behavior on physical Android phones.
 - [ ] When four physical phones become available, run the concurrent offline intake test on Android (one rescue, three citizens). Acknowledge in a different order and confirm each update reaches its original citizen.

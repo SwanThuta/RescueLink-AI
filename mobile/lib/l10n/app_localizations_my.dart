@@ -177,14 +177,14 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get relayHelp =>
-      'အက်ပ်ဖွင့်ထားချိန် ဤဖုန်းသည် SOS နှင့် တုံ့ပြန်မှုများကို ဆင့်ပို့နိုင်သည်။';
+      'မျက်နှာပြင်ပိတ်ထားချိန်တွင်လည်း SOS နှင့် တုံ့ပြန်မှုများကို ဆင့်ပို့နိုင်သည်။ ရပ်တန့်ရန် ဆင့်ပို့ခြင်းကို ပိတ်ပါ။';
 
   @override
   String get lowPower => 'ဘက်ထရီချွေတာ ရှာဖွေမှု';
 
   @override
   String get lowPowerHelp =>
-      'ခေတ္တရှာဖွေပြီး နားချိန်ပေးသည်။ ဘက်ထရီခံနိုင်ချိန်ကို စမ်းသပ်ရန် လိုသည်။';
+      'Android ၏ ဘက်ထရီချွေတာ Bluetooth ရှာဖွေမှုကို သုံးပါသည်။ ဘက်ထရီခံနိုင်ချိန်သည် ဖုန်းပေါ်မူတည်ပါသည်။';
 
   @override
   String get scanNow => 'ယခု ရှာဖွေရန်';
@@ -269,7 +269,13 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get helpFooter =>
-      'အနီးအနားသို့ ဆင့်ပို့ရန် RescueLink ကို ဖွင့်ထားပါ။';
+      'မျက်နှာပြင်ပိတ်ထားချိန်တွင်လည်း ဆင့်ပို့ခြင်း ဆက်လက်လုပ်ဆောင်နိုင်သည်။';
+
+  @override
+  String get backgroundActive => 'နောက်ကွယ်တွင် ဆင့်ပို့ခြင်း လုပ်ဆောင်နေသည်';
+
+  @override
+  String get backgroundInactive => 'နောက်ကွယ်တွင် ဆင့်ပို့ခြင်း ရပ်ထားသည်';
 
   @override
   String get loadingRequests => 'သိမ်းထားသော တောင်းဆိုမှုများ ရယူနေသည်…';

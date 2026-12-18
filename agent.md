@@ -2,7 +2,7 @@
 
 ## Current authorization
 
-Development is authorized for the real Flutter Android app on `codex/flutter-offline-relay`. Prioritize offline store-and-forward SOS, Burmese-first usability, cached GPS and power-conscious discovery. Team members own physical test execution. Gateway upload belongs to the later server milestone. Defer iOS builds, Sideloadly installation, and mixed-platform radio work.
+Development is authorized for the real Flutter Android app. Prioritize offline store-and-forward SOS, Burmese-first usability, cached GPS and power-conscious discovery. Team members own physical test execution. Gateway upload belongs to the later server milestone. Defer iOS builds, Sideloadly installation, and mixed-platform radio work.
 
 Work in this order:
 
@@ -16,7 +16,7 @@ Work in this order:
 - Use [spec.md](spec.md) for confirmed requirements and P0 acceptance scenarios. Use [design.md](design.md) for proposed implementation choices and open decisions. [readme.md](readme.md) is the project and demo overview.
 - Preserve the approved milestone boundary. Flutter/Dart in `mobile/` is the app framework. **Android is the active platform.** P0 on Android is direct offline and multi-hop SOS and acknowledgement relay, with basic offline test trust, localization, GPS, and persistent local queues. Use a simulated nearby transport on independent Dart nodes and Android Virtual Devices to test relay logic. Validate the interoperable Flutter transport plugin on physical Android phones before treating radio behavior as proven. Use existing plugins for platform communication.
 - Defer iOS device testing, administrator website, production team accounts and credential administration, local coordinator tool, backend, and online SOS communication. P0 relay testing must work with locally enrolled test identities and no internet service.
-- The other team owns Burmese speech-to-text development. RescueLink owns the P1 integration contract, recording and SOS delivery, and handles unavailable or failed transcription without blocking emergency messages.
+- Teammates own GPS and township boundary/geospatial work as well as the Burmese speech-to-text model. RescueLink owns integration of their components, including the P1 speech input contract, recording and SOS delivery, and handles unavailable or failed components without blocking basic emergency messages.
 - Preserve guest emergency SOS, SOS creation when GPS is unavailable, and the AI-independent basic SOS. Track citizen delivery progress and verified team rescue progress separately.
 - Treat the four concept images as design references. Use illustrative township boundaries, teams, incidents, and locations for examples. Keep official contest rules and judging criteria pending until organizer materials are available.
 

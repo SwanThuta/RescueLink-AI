@@ -4,12 +4,17 @@ The interface and architecture below are proposals for implementing [spec.md](sp
 
 ## Flutter Android focus and offline prototype
 
-### Android implementation milestone 0.2.0
+### Android implementation milestones 0.2.0 and 0.3.0
 
 - The Burmese-first Flutter app provides Citizen, Rescue Team and Settings screens. English is selectable; language-specific typography and wrapping are used. Each phone can relay regardless of its selected screen. Test teams are enrolled by public key and phones share a test network passphrase. This pilot does not have production credential issuance.
 - The Dart relay engine persists incidents, encrypted envelopes and per-peer receipts in SQLite. It uses signed, recipient-encrypted SOS and status envelopes, stable IDs, a 72-hour lifetime and an eight-hop limit. A receipt is produced after the receiver commits its local transaction. Delivery progress and signed team acknowledgement are distinct.
 - A phone can save a basic SOS without GPS or an enrolled team. It queues transfer once a team key has been assigned. The app retains the last permitted GPS fix, including accuracy and capture time. Cached fixes may be stale; the interface displays the timestamp and offers a bounded location refresh.
-- Foreground discovery defaults to two-second scans followed by approximately eight seconds of rest, with small random jitter. Advertising and existing connections can remain available during pauses. An urgent SOS or manual search opens a longer scan window. Background operation and 24–48-hour endurance require separate implementation and hardware measurements.
+- Version 0.3.0 moves the radio and relay engine to an Android `connectedDevice` foreground service with a separate Flutter isolate and SQLite connection. The UI can close or become invisible without intentionally stopping the relay. The notification offers a Stop action, and the app shows whether the service is active. Reopening the app refreshes the same saved requests and service state.
+- Screen-off discovery requires a native advertisement filter. The locally tracked BSD-licensed Nearby 0.2.2 package uses the RescueLink service UUID and Android's low-power scan mode, preserving the filter after GATT connection attempts. Android controls scan duty cycling, replacing the earlier foreground 2/8-second Dart timer. Balanced mode is available for testing.
+- Platform references for the screen-off implementation: [Android BLE background communication](https://developer.android.com/develop/connectivity/bluetooth/ble/background) and [Android BluetoothLeScanner behavior](https://developer.android.com/reference/android/bluetooth/le/BluetoothLeScanner).
+- The service holds neither a permanent CPU wake lock nor a Wi-Fi lock. It starts transfer retries only while peers are connected, releases idle sessions after approximately 40 seconds, applies reconnect cooldown and limits retries within a session. A 60-second watchdog attempts to recover an interrupted scan or failed radio when Android schedules it. All outstanding envelopes survive service restart in SQLite. No automatic launch is requested at boot or after an app update.
+- Android and manufacturer battery policies can suspend or stop even a foreground service; a force-stop requires reopening the app. Android 10–11 background BLE permissions may also limit scan results. Team members must measure screen-off relay reliability and battery endurance before claiming 24–48-hour operation.
+- The upstream Universal BLE package still uses its default connectable advertising settings. Measure idle advertising power as well as scanning and transfer power. If needed, evaluate lower advertising frequency with real contact-time measurements.
 - The PC test exercises independent database-backed protocol nodes. Physical radio, multi-device connection limits, GPS behavior and battery measurements are team-member acceptance tests.
 
 ### P1 gateway upload

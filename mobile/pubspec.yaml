@@ -1,7 +1,7 @@
 name: rescuelink
 description: RescueLink Android offline SOS and relay.
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -13,7 +13,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   material_ui: ^1.1.0
-  nearby: 0.2.2
+  nearby:
+    path: vendor/nearby
+  flutter_foreground_task: ^11.0.3
   universal_ble: ^3.5.1
   cryptography: ^2.9.0
   crypto: ^3.0.7

@@ -2,23 +2,23 @@
 
 RescueLink AI is a disaster response app for Myanmar. A citizen can send an SOS without an account. A rescue team can receive it, see where help is needed, and send back an update. When internet is unavailable, nearby phones can exchange the SOS and response directly or carry them through intermediate phones.
 
-**Stage** — Flutter **Android** development on Windows in `codex/flutter-offline-relay`, based on `main`. The active milestone is offline SOS and acknowledgement relay on Android using simulated virtual devices on the PC, with physical Android testing assigned to team members. iOS remains in the shared codebase for a later milestone. Administrator and server features are P1; another team will develop Burmese speech-to-text for later integration.
+**Stage** — Flutter **Android** development on Windows. The active milestone is offline SOS and acknowledgement relay on Android using simulated virtual devices on the PC, with physical Android testing assigned to team members. iOS remains in the shared codebase for a later milestone. Administrator and server features are P1; another team will develop Burmese speech-to-text for later integration.
 
 ## Flutter Android prototype
 
-Version 0.2.0 is the first real SOS and relay implementation. The APK is built at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Burmese is the default language; select English in Settings. The app saves guest SOS requests locally, exchanges encrypted messages, stores them for later forwarding and returns verified test-team acknowledgements.
+Version 0.3.0 adds an Android background relay service to the existing SOS and relay app. Team testing uses `mobile/build/app/outputs/flutter-apk/app-release.apk`; development uses `app-debug.apk` in the same directory. Burmese is the default language; select English in Settings. The app saves guest SOS requests locally, exchanges encrypted messages, stores them for later forwarding and returns verified test-team acknowledgements.
 
 Build on Windows from `mobile/` with Flutter 3.50.3: `flutter pub get`, `flutter analyze`, `flutter test`, then `flutter build apk --debug`.
 
 ### Team testing on Android phones
 
-1. Install the same APK on all phones and open Settings. Use the same shared test passphrase (12 or more characters) on each device. Grant nearby permissions, enable Bluetooth and keep the app open. Default to Bluetooth LE; internet is not needed.
+1. Install the same APK on all phones and open Settings. Use the same shared test passphrase (12 or more characters) on each device. Grant nearby and notification permissions, enable Bluetooth and confirm Background relay service active. Default to Bluetooth LE and power-saving discovery; internet is not needed.
 2. On the rescue phone, copy its team public key in Settings. On the citizen phone, import that key as the test rescue team. A relay-only phone needs the shared network passphrase, but does not need the team key.
 3. Turn off mobile data and Wi-Fi. On the citizen phone, refresh location if possible and tap SOS. Without a location, the request is still saved. Test direct transfer first, then carry the SOS via the relay phone with citizen and rescue out of direct range.
 4. The rescue phone receives the SOS and can acknowledge it. Bring the relay back to the citizen if needed. Confirm the same SOS ID and the citizen's acknowledgement. Try disconnecting before the receipt and reconnecting; requests remain queued.
 5. Record phone model, Android version, permissions, discovery/connection stage and the copyable diagnostics when a problem occurs. The older diagnostic interface is available through `flutter run -t lib/probe_app.dart`.
 
-Cached GPS includes capture time and accuracy. Foreground power saving scans briefly with pauses, with an urgent search on SOS. Background relay, battery endurance and physical radio compatibility require team testing. Automatic gateway upload is planned with the later backend, including server-side deduplication and an authorized encrypted server recipient.
+For the screen-off test, lock the intermediate phone before starting the SOS and carry it between the citizen and rescue phone without unlocking. Confirm the acknowledgement returns after moving it back. Repeat with the rescue or citizen phone locked, toggle Bluetooth off and back on, and confirm that stopping the service from the notification keeps the queue intact. Reopen the app after a system interruption. Record Android versions, elapsed time and battery percentage before/after. Android's filtered low-power BLE scanning is used without holding a permanent CPU or Wi-Fi wake lock; deep sleep and manufacturer policies can still affect operation. Physical testing and endurance remain pending. Automatic gateway upload is planned with the later backend, including server-side deduplication and an authorized encrypted server recipient.
 
 ### Simulated offline relay on virtual devices
 

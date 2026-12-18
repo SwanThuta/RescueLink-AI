@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:nearby/nearby.dart';
 import 'package:universal_ble/universal_ble.dart';
@@ -8,7 +7,8 @@ import 'relay_engine.dart';
 
 enum LinkPhase { off, searching, resting, available, error }
 
-/// Foreground-only nearby transport with bounded, optional scan windows.
+/// The foreground-service isolate exclusively owns the radio. Android's
+/// filtered low-power BLE scan handles duty cycling even with the screen off.
 class RelayLink {
   RelayLink(
     this.engine, {
@@ -19,21 +19,25 @@ class RelayLink {
 
   static const serviceId = 'rescue-relay';
   static const _maxPeers = 3;
+  static const _retryInterval = Duration(seconds: 10);
+  static const _idleTimeout = Duration(seconds: 40);
+  static const _peerCooldown = Duration(seconds: 45);
+  static final _endpointPattern = RegExp(r'^[a-f0-9]{24}$');
   final RelayEngine engine;
   final void Function() changed;
   final void Function() saved;
   final void Function(String) log;
-  final _random = Random();
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _connecting = <String>{};
   final _flushing = <String>{};
+  final _lastActivity = <String, DateTime>{};
+  final _cooldown = <String, DateTime>{};
+  final _retryRounds = <String, int>{};
+  final _receiving = <Future<void>>{};
   NearbyService? _service;
-  Timer? _scanTimer;
   Timer? _outboxTimer;
-  Future<void> _scanWork = Future.value();
-  DiscoveryStrategy _strategy = DiscoveryStrategy.bleOnly;
-  bool _lowPower = true;
   String? _key;
+  DiscoveryStrategy _strategy = DiscoveryStrategy.bleOnly;
   LinkPhase phase = LinkPhase.off;
 
   int get connectedCount => _service?.connectedPeers.length ?? 0;
@@ -41,6 +45,7 @@ class RelayLink {
   String get _endpointId => engine.identity.public.id.substring(0, 24);
 
   void _phase(LinkPhase next) {
+    if (phase == next) return;
     phase = next;
     changed();
   }
@@ -51,13 +56,19 @@ class RelayLink {
     required bool lowPower,
   }) async {
     await stop();
-    _strategy = strategy;
-    _lowPower = lowPower;
     _key = passphrase;
+    _strategy = strategy;
     try {
-      if (strategy != DiscoveryStrategy.networkOnly) {
-        await UniversalBle.requestPermissions();
+      if (!await UniversalBle.hasPermissions()) {
+        throw StateError('Nearby permission must be granted in the app');
       }
+      final dispatcher = BleScanDispatcher.instance;
+      dispatcher.nativeScanFilter = ScanFilter(
+        withServices: [BleDiscoveryService.generateServiceUuid(serviceId)],
+      );
+      dispatcher.androidScanMode = lowPower
+          ? AndroidScanMode.lowPower
+          : AndroidScanMode.balanced;
       final service = NearbyService(
         localPeerId: _endpointId,
         localDisplayName: 'RescueLink',
@@ -70,16 +81,34 @@ class RelayLink {
         ),
         service.peerStateStream.listen((event) {
           if (_service != service) return;
-          log('${event.peer.id}: ${event.state.name}');
+          final peer = event.peer.id;
+          log('$peer: ${event.state.name}');
           if (event.state == PeerConnectionState.connected) {
-            unawaited(_flush(service, event.peer.id));
+            _lastActivity[peer] = DateTime.now();
+            if (connectedCount > _maxPeers) {
+              unawaited(_disconnect(service, peer));
+            } else {
+              _phase(LinkPhase.available);
+              _startRetries(service);
+              unawaited(_flush(service, peer));
+            }
           } else if (event.state == PeerConnectionState.disconnected) {
-            engine.disconnected(event.peer.id);
+            engine.disconnected(peer);
+            _lastActivity.remove(peer);
+            _retryRounds.remove(peer);
+            _cooldown[peer] = DateTime.now().add(_peerCooldown);
+            if (connectedCount == 0) {
+              _outboxTimer?.cancel();
+              _outboxTimer = null;
+              _phase(LinkPhase.searching);
+            }
           }
           changed();
         }, onError: (Object error) => _fail('Connection: $error')),
         service.payloadReceivedStream.listen((payload) {
-          unawaited(_receive(service, payload));
+          final work = _receive(service, payload);
+          _receiving.add(work);
+          unawaited(work.whenComplete(() => _receiving.remove(work)));
         }, onError: (Object error) => _fail('Payload: $error')),
       ]);
       await service.startAdvertising(
@@ -90,9 +119,11 @@ class RelayLink {
           preSharedKey: passphrase,
         ),
       );
-      log('Nearby advertising ready');
-      _outboxTimer = Timer.periodic(const Duration(seconds: 3), (_) => flush());
-      scanNow();
+      await service.startDiscovery(
+        options: DiscoveryOptions(serviceId: serviceId, strategy: strategy),
+      );
+      _phase(LinkPhase.searching);
+      log('Filtered nearby discovery ready');
     } catch (error) {
       await stop();
       _fail('Nearby start: $error');
@@ -104,64 +135,24 @@ class RelayLink {
     _phase(LinkPhase.error);
   }
 
-  void scanNow() {
-    final service = _service;
-    if (service != null) {
-      _enqueueScan(() => _startWindow(service, const Duration(seconds: 12)));
-    }
-  }
-
-  void _enqueueScan(Future<void> Function() work) {
-    _scanWork = _scanWork.then((_) => work()).catchError((Object error) {
-      if (running) _fail('Scan: $error');
-    });
-  }
-
-  Future<void> _startWindow(NearbyService service, Duration duration) async {
-    if (_service != service) return;
-    _scanTimer?.cancel();
-    if (connectedCount + _connecting.length >= _maxPeers) {
-      await _pauseWindow(service);
-      return;
-    }
-    if (!service.isDiscovering) {
-      await service.startDiscovery(
-        options: DiscoveryOptions(serviceId: serviceId, strategy: _strategy),
-      );
-    }
-    if (_service != service) return;
-    _phase(LinkPhase.searching);
-    _scanTimer = Timer(
-      duration,
-      () => _enqueueScan(() => _pauseWindow(service)),
-    );
-  }
-
-  Future<void> _pauseWindow(NearbyService service) async {
-    if (_service != service) return;
-    _scanTimer?.cancel();
-    if (service.isDiscovering) await service.stopDiscovery();
-    if (_service != service) return;
-    _phase(LinkPhase.resting);
-    final rest = Duration(
-      milliseconds: (_lowPower ? 8000 : 4000) + _random.nextInt(800),
-    );
-    _scanTimer = Timer(rest, () {
-      _enqueueScan(
-        () => _startWindow(service, Duration(seconds: _lowPower ? 2 : 8)),
-      );
-    });
+  Future<void> radioUnavailable(String message) async {
+    await stop();
+    _fail(message);
   }
 
   void _discover(NearbyService service, List<Peer> peers) {
     if (_service != service) return;
+    final now = DateTime.now();
+    _cooldown.removeWhere((_, until) => !until.isAfter(now));
     final connected = service.connectedPeers.map((peer) => peer.id).toSet();
     for (final peer in peers) {
       if (connected.length + _connecting.length >= _maxPeers) break;
-      // All enabled devices advertise and discover. A stable ordering avoids
-      // double dialing the same pair during simultaneous discovery.
-      if (_endpointId.compareTo(peer.id) >= 0 ||
+      // A scan result may arrive before its manufacturer-data scan response.
+      // Wait for the advertised stable ID instead of using a temporary MAC.
+      if (!_endpointPattern.hasMatch(peer.id) ||
+          _endpointId.compareTo(peer.id) >= 0 ||
           connected.contains(peer.id) ||
+          _cooldown.containsKey(peer.id) ||
           !_connecting.add(peer.id)) {
         continue;
       }
@@ -171,19 +162,54 @@ class RelayLink {
 
   Future<void> _connect(NearbyService service, Peer peer) async {
     try {
-      log('Connecting to ${peer.id}');
-      await service.requestConnection(
+      final accepted = await service.requestConnection(
         peer,
         preSharedKey: _key,
         timeout: const Duration(seconds: 20),
       );
+      if (!accepted && _service == service) {
+        _cooldown[peer.id] = DateTime.now().add(_peerCooldown);
+      }
     } catch (error) {
+      if (_service == service) {
+        _cooldown[peer.id] = DateTime.now().add(_peerCooldown);
+      }
       log('Peer ${peer.id}: $error');
     } finally {
       if (_service == service) {
         _connecting.remove(peer.id);
         changed();
       }
+    }
+  }
+
+  void _startRetries(NearbyService service) {
+    _outboxTimer ??= Timer.periodic(_retryInterval, (_) {
+      if (_service != service || service.connectedPeers.isEmpty) {
+        _outboxTimer?.cancel();
+        _outboxTimer = null;
+        return;
+      }
+      flush();
+    });
+  }
+
+  void scanNow() => flush();
+
+  Future<void> checkDiscovery() async {
+    final service = _service;
+    if (service == null || _connecting.isNotEmpty) return;
+    if (await UniversalBle.isScanning()) return;
+    if (_service != service) return;
+    try {
+      await service.stopDiscovery();
+      await service.startDiscovery(
+        options: DiscoveryOptions(serviceId: serviceId, strategy: _strategy),
+      );
+      _phase(connectedCount == 0 ? LinkPhase.searching : LinkPhase.available);
+      log('Recovered filtered discovery');
+    } catch (error) {
+      _fail('Discovery recovery: $error');
     }
   }
 
@@ -195,16 +221,52 @@ class RelayLink {
     }
   }
 
+  Future<void> _disconnect(NearbyService service, String peer) async {
+    _cooldown[peer] = DateTime.now().add(_peerCooldown);
+    try {
+      await service.disconnect(peer, reason: 'Relay session idle');
+    } catch (error) {
+      log('Disconnect $peer: $error');
+    } finally {
+      engine.disconnected(peer);
+      _lastActivity.remove(peer);
+      _retryRounds.remove(peer);
+    }
+  }
+
   Future<void> _flush(NearbyService service, String peer) async {
     if (_service != service || !_flushing.add(peer)) return;
     try {
-      for (final frame in (await engine.pendingFor(peer)).take(8)) {
+      final frames = await engine.pendingFor(peer);
+      if (_service != service) return;
+      if (frames.isEmpty &&
+          DateTime.now().difference(_lastActivity[peer] ?? DateTime.now()) >=
+              _idleTimeout) {
+        await _disconnect(service, peer);
+        return;
+      }
+      if (frames.isNotEmpty) {
+        final rounds = (_retryRounds[peer] ?? 0) + 1;
+        _retryRounds[peer] = rounds;
+        if (rounds > 5) {
+          await _disconnect(service, peer);
+          return;
+        }
+      } else {
+        _retryRounds.remove(peer);
+      }
+      for (final frame in frames.take(8)) {
         if (_service != service) break;
         engine.noteOffered(peer, frame);
         await service.sendBytes(peer, frame.encode());
+        _lastActivity[peer] = DateTime.now();
       }
     } catch (error) {
       log('Send retry queued for $peer: $error');
+      if (DateTime.now().difference(_lastActivity[peer] ?? DateTime.now()) >=
+          _idleTimeout) {
+        await _disconnect(service, peer);
+      }
     } finally {
       if (_service == service) _flushing.remove(peer);
     }
@@ -222,6 +284,8 @@ class RelayLink {
     try {
       final receipt = await engine.receive(peer, bytes);
       saved();
+      _lastActivity[peer] = DateTime.now();
+      _retryRounds.remove(peer);
       if (receipt != null && _service == service) {
         await service.sendBytes(peer, receipt.encode());
       }
@@ -234,11 +298,8 @@ class RelayLink {
   Future<void> stop() async {
     final service = _service;
     _service = null;
-    _scanTimer?.cancel();
     _outboxTimer?.cancel();
-    _scanTimer = null;
     _outboxTimer = null;
-    await _scanWork;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -253,8 +314,12 @@ class RelayLink {
         log('Stop: $error');
       }
     }
+    await Future.wait(_receiving.toList());
     _connecting.clear();
     _flushing.clear();
+    _lastActivity.clear();
+    _cooldown.clear();
+    _retryRounds.clear();
     _key = null;
     _phase(LinkPhase.off);
   }

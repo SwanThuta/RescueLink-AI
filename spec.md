@@ -38,7 +38,8 @@ Every SOS has a unique ID, creation timestamp, and delivery status. Include coor
 | P0 · Essential | Burmese and English interface | Provide both languages for One-Touch SOS and offline status. |
 | P0 · Essential | GPS location | Attach coordinates and accuracy when available. Keep basic SOS creation available when GPS is unavailable. |
 | P0 · Essential | Cached offline GPS | Keep the last permitted GPS fix, accuracy and capture time. Attach it without waiting for a new satellite fix and show when it is stale. |
-| P0 · Essential | Power-conscious relay discovery | Default to 2-second scan windows and approximately 8-second pauses in the foreground, with an urgent search option. Measure endurance on physical Android devices before setting battery-life targets. |
+| P0 · Essential | Power-conscious relay discovery | Default to Android's filtered low-power BLE scan mode so the hardware controls scan duty cycling even when locked. Avoid persistent CPU and Wi-Fi wake locks, release idle connections, and measure endurance on physical Android devices. |
+| P0 · Essential | Background and screen-off relay | Run a user-enabled Android connected-device foreground service with its own relay engine and persistent queue. Show a notification with a stop action, recover failed radio discovery, and preserve pending messages if Android stops the service. |
 | P0 · Essential | Offline township matching | Resolve GPS coordinates using preloaded GeoJSON and look up the verified team in the cached directory. |
 | P0 · Essential | Direct offline SOS transfer | Discover nearby Android phones and exchange messages without internet. Support multiple direct citizen connections where the validated transport permits. Confirm the same protocol later on iOS. |
 | P0 · Essential | Multi-hop relay | Store, carry, and forward One-Touch SOS requests, team delivery receipts, and verified rescue updates through intermediate phones. |

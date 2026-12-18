@@ -2,26 +2,30 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'package:nearby/nearby.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 import 'relay_engine.dart';
 import 'relay_link.dart';
 import 'relay_protocol.dart';
+import 'relay_service.dart';
 import 'relay_store.dart';
 
 class AppController extends ChangeNotifier with WidgetsBindingObserver {
   AppController._(this.store, this.identity, this._secure) {
     engine = RelayEngine(store, identity);
-    link = RelayLink(engine, changed: _notify, saved: _reload, log: _log);
   }
 
   final RelayStore store;
   final RelayIdentity identity;
   final FlutterSecureStorage _secure;
   late final RelayEngine engine;
-  late final RelayLink link;
+  LinkPhase phase = LinkPhase.off;
+  int connectedCount = 0;
+  bool serviceRunning = false;
   final _location = GeolocatorAndroid();
   String language = 'my';
   String? networkCode;
@@ -75,6 +79,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     await controller._reload();
+    FlutterForegroundTask.addTaskDataCallback(controller._receiveServiceData);
     WidgetsBinding.instance.addObserver(controller);
     unawaited(controller._loadCachedLocation());
     unawaited(controller._reconfigureRadio());
@@ -108,6 +113,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     language = value == 'en' ? 'en' : 'my';
     await store.setSetting('language', language);
     _notify();
+    if (serviceRunning) FlutterForegroundTask.sendDataToTask('configure');
   }
 
   Future<void> configureNetwork(String value) async {
@@ -133,7 +139,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       _log('Request kept pending: $error');
     }
     await _reload();
-    link.flush();
+    FlutterForegroundTask.sendDataToTask('flush');
   }
 
   Future<void> setRelay(bool enabled) async {
@@ -160,26 +166,104 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _reconfigureRadio() {
     _radioWork = _radioWork
         .then((_) async {
-          if (_disposed ||
-              !_foreground ||
-              !relayEnabled ||
-              networkCode == null) {
-            await link.stop();
-          } else {
-            await link.start(
-              passphrase: networkCode!,
-              strategy: strategy,
-              lowPower: lowPower,
-            );
+          if (_disposed) return;
+          relayEnabled = await store.setting('relay') != 'off';
+          serviceRunning = await FlutterForegroundTask.isRunningService;
+          if (!relayEnabled || networkCode == null) {
+            if (serviceRunning) {
+              final result = await FlutterForegroundTask.stopService();
+              if (result is ServiceRequestFailure) throw result.error;
+            }
+            serviceRunning = false;
+            phase = LinkPhase.off;
+            connectedCount = 0;
+          } else if (serviceRunning) {
+            FlutterForegroundTask.sendDataToTask('configure');
+          } else if (_foreground) {
+            await _startService();
           }
+          _notify();
         })
-        .catchError((Object error) => _log('Radio: $error'));
+        .catchError((Object error) {
+          phase = LinkPhase.error;
+          _log('Radio: $error');
+        });
     return _radioWork;
   }
 
+  Future<void> _startService() async {
+    if (!await UniversalBle.hasPermissions()) {
+      await UniversalBle.requestPermissions();
+    }
+    if (!await UniversalBle.hasPermissions()) {
+      throw StateError('Nearby permission denied');
+    }
+    if (await FlutterForegroundTask.checkNotificationPermission() ==
+        NotificationPermission.denied) {
+      await FlutterForegroundTask.requestNotificationPermission();
+    }
+    if (!_foreground || !relayEnabled || _disposed) return;
+    FlutterForegroundTask.init(
+      androidNotificationOptions: AndroidNotificationOptions(
+        channelId: 'rescuelink_relay_v1',
+        channelName: 'RescueLink offline relay',
+        channelDescription: 'Keeps SOS relay available when the screen is off',
+        onlyAlertOnce: true,
+      ),
+      iosNotificationOptions: const IOSNotificationOptions(
+        showNotification: false,
+      ),
+      foregroundTaskOptions: ForegroundTaskOptions(
+        eventAction: ForegroundTaskEventAction.repeat(60000),
+        autoRunOnBoot: false,
+        autoRunOnMyPackageReplaced: false,
+        allowAutoRestart: true,
+        allowWakeLock: false,
+        allowWifiLock: false,
+        stopWithTask: false,
+      ),
+    );
+    phase = LinkPhase.searching;
+    final result = await FlutterForegroundTask.startService(
+      serviceId: 701,
+      serviceTypes: [ForegroundServiceTypes.connectedDevice],
+      notificationTitle: 'RescueLink',
+      notificationText: language == 'my'
+          ? 'အနီးအနား SOS ဆင့်ပို့ခြင်း ဖွင့်ထားသည်'
+          : 'Offline SOS relay enabled',
+      notificationButtons: [
+        NotificationButton(
+          id: 'stop',
+          text: language == 'my' ? 'ရပ်ရန်' : 'Stop relay',
+        ),
+      ],
+      callback: relayServiceEntryPoint,
+    );
+    if (result is ServiceRequestFailure) throw result.error;
+    serviceRunning = true;
+  }
+
+  void _receiveServiceData(Object data) {
+    if (_disposed || data is! Map) return;
+    final phaseName = data['phase'];
+    for (final value in LinkPhase.values) {
+      if (value.name == phaseName) phase = value;
+    }
+    connectedCount = data['connected'] as int? ?? 0;
+    relayEnabled = data['enabled'] as bool? ?? relayEnabled;
+    if (!relayEnabled) serviceRunning = false;
+    final log = data['events'];
+    if (log is List) {
+      events.clear();
+      events.addAll(log.whereType<String>());
+    }
+    if (data['saved'] == true) unawaited(_reload());
+    _notify();
+  }
+
   void searchNow() {
-    if (link.running) {
-      link.scanNow();
+    if (serviceRunning) {
+      FlutterForegroundTask.sendDataToTask('search');
     } else if (networkCode != null && relayEnabled) {
       unawaited(_reconfigureRadio());
     }
@@ -191,7 +275,24 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     final foreground = state == AppLifecycleState.resumed;
     if (foreground != _foreground) {
       _foreground = foreground;
-      unawaited(_reconfigureRadio());
+      if (foreground) {
+        unawaited(_refreshService());
+      }
+    }
+  }
+
+  Future<void> _refreshService() async {
+    relayEnabled = await store.setting('relay') != 'off';
+    await _reload();
+    serviceRunning = await FlutterForegroundTask.isRunningService;
+    if (serviceRunning) {
+      FlutterForegroundTask.sendDataToTask('snapshot');
+    } else if (relayEnabled && networkCode != null) {
+      await _reconfigureRadio();
+    } else {
+      phase = LinkPhase.off;
+      connectedCount = 0;
+      _notify();
     }
   }
 
@@ -293,7 +394,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       }
       await _reload();
       searchNow();
-      link.flush();
+      FlutterForegroundTask.sendDataToTask('flush');
     } finally {
       busy = false;
       _notify();
@@ -308,7 +409,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       await engine.acknowledge(id);
       await _reload();
       searchNow();
-      link.flush();
+      FlutterForegroundTask.sendDataToTask('flush');
     } finally {
       busy = false;
       _notify();
@@ -319,7 +420,8 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_radioWork.then((_) => link.stop()).then((_) => store.close()));
+    FlutterForegroundTask.removeTaskDataCallback(_receiveServiceData);
+    unawaited(_radioWork.then((_) => store.close()));
     super.dispose();
   }
 }

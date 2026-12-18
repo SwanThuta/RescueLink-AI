@@ -174,14 +174,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get relayHelp =>
-      'This phone can carry requests and replies while the app is open.';
+      'This phone can carry requests and replies while the screen is off. Turn relay off to stop the service.';
 
   @override
   String get lowPower => 'Power-saving discovery';
 
   @override
   String get lowPowerHelp =>
-      'Short scan windows with pauses; battery life must be measured.';
+      'Use Android\'s low-power Bluetooth scanning. Battery endurance depends on the phone.';
 
   @override
   String get scanNow => 'Search now';
@@ -263,7 +263,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readyNoGps => 'SOS can be sent without location';
 
   @override
-  String get helpFooter => 'Keep RescueLink open for nearby forwarding.';
+  String get helpFooter =>
+      'The relay service can continue with the screen locked.';
+
+  @override
+  String get backgroundActive => 'Background relay service active';
+
+  @override
+  String get backgroundInactive => 'Background relay service stopped';
 
   @override
   String get loadingRequests => 'Loading saved requests…';

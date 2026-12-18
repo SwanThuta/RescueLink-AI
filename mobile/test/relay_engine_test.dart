@@ -9,6 +9,62 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   sqfliteFfiInit();
 
+  test(
+    'service database survives UI closure and sends the saved SOS',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'rescuelink-service-',
+      );
+      Future<RelayStore> open(String name) => RelayStore.open(
+        factory: databaseFactoryFfi,
+        file: '${directory.path}/$name.db',
+      );
+      final uiStore = await open('citizen');
+      final serviceStore = await open('citizen');
+      final teamStore = await open('team');
+      final identity = await RelayIdentity.fromSeeds(
+        randomBytes(32),
+        randomBytes(32),
+      );
+      final teamIdentity = await RelayIdentity.fromSeeds(
+        randomBytes(32),
+        randomBytes(32),
+      );
+      final ui = RelayEngine(uiStore, identity);
+      final service = RelayEngine(serviceStore, identity);
+      final team = RelayEngine(teamStore, teamIdentity);
+      var uiClosed = false;
+      addTearDown(() async {
+        if (!uiClosed) await uiStore.close();
+        await serviceStore.close();
+        await teamStore.close();
+        await directory.delete(recursive: true);
+      });
+
+      final sosId = await ui.createSos();
+      await ui.assignPending(teamIdentity.public);
+      await uiStore.close();
+      uiClosed = true;
+      final request = (await service.pendingFor('team')).single;
+      service.noteOffered('team', request);
+      final receipt = await team.receive('citizen', request.encode());
+      await service.receive('team', receipt!.encode());
+      await team.acknowledge(sosId);
+      for (final response in await team.pendingFor('citizen')) {
+        await service.receive('team', response.encode());
+      }
+      final reopened = await open('citizen');
+      try {
+        final incident = (await reopened.incidents()).single;
+        expect(incident.id, sosId);
+        expect(incident.delivery, DeliveryStage.delivered);
+        expect(incident.acknowledged, isTrue);
+      } finally {
+        await reopened.close();
+      }
+    },
+  );
+
   test('SOS and signed response survive a three-node offline relay', () async {
     final directory = await Directory.systemTemp.createTemp('rescuelink-test-');
     Future<RelayStore> open(String name) => RelayStore.open(
@@ -109,9 +165,9 @@ void main() {
 
     final noLocationId = await citizen.createSos();
     await citizen.assignPending(rescue.identity.public);
-    final direct = (await citizen.pendingFor('rescue')).firstWhere(
-      (frame) => frame.envelope!.sosId == noLocationId,
-    );
+    final direct = (await citizen.pendingFor(
+      'rescue',
+    )).firstWhere((frame) => frame.envelope!.sosId == noLocationId);
     final directReceipt = await rescue.receive('citizen', direct.encode());
     expect(directReceipt!.receiptId, noLocationId);
     final withoutGps = await c.findIncident(c.database, noLocationId);

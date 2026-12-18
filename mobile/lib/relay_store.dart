@@ -58,7 +58,12 @@ class RelayStore {
       location,
       options: OpenDatabaseOptions(
         version: 1,
-        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        singleInstance: false,
+        onConfigure: (db) async {
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+          await db.execute('PRAGMA foreign_keys = ON');
+        },
         onCreate: (db, version) async {
           await db.execute('''CREATE TABLE settings (
             key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL
@@ -160,6 +165,16 @@ class RelayStore {
     if (rows.isNotEmpty) {
       if (rows.first['json'] != encoded) {
         throw const FormatException('Message ID collision');
+      }
+      // A later duplicate may have taken a shorter route. Preserve the
+      // remaining useful hop budget without creating a second incident.
+      if (remaining > (rows.first['remaining'] as int)) {
+        await db.update(
+          'envelopes',
+          {'remaining': remaining},
+          where: 'id = ?',
+          whereArgs: [envelope.id],
+        );
       }
       return false;
     }

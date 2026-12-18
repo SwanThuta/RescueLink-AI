@@ -3,4 +3,5 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - vendor/**
 include: package:flutter_lints/flutter.yaml

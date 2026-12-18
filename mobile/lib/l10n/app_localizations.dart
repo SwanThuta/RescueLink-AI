@@ -422,7 +422,7 @@ abstract class AppLocalizations {
   /// No description provided for @relayHelp.
   ///
   /// In en, this message translates to:
-  /// **'This phone can carry requests and replies while the app is open.'**
+  /// **'This phone can carry requests and replies while the screen is off. Turn relay off to stop the service.'**
   String get relayHelp;
 
   /// No description provided for @lowPower.
@@ -434,7 +434,7 @@ abstract class AppLocalizations {
   /// No description provided for @lowPowerHelp.
   ///
   /// In en, this message translates to:
-  /// **'Short scan windows with pauses; battery life must be measured.'**
+  /// **'Use Android\'s low-power Bluetooth scanning. Battery endurance depends on the phone.'**
   String get lowPowerHelp;
 
   /// No description provided for @scanNow.
@@ -596,8 +596,20 @@ abstract class AppLocalizations {
   /// No description provided for @helpFooter.
   ///
   /// In en, this message translates to:
-  /// **'Keep RescueLink open for nearby forwarding.'**
+  /// **'The relay service can continue with the screen locked.'**
   String get helpFooter;
+
+  /// No description provided for @backgroundActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Background relay service active'**
+  String get backgroundActive;
+
+  /// No description provided for @backgroundInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Background relay service stopped'**
+  String get backgroundInactive;
 
   /// No description provided for @loadingRequests.
   ///

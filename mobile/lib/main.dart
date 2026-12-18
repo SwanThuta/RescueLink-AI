@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nearby/nearby.dart';
 
@@ -16,6 +17,7 @@ const muted = Color(0xff526371);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterForegroundTask.initCommunicationPort();
   runApp(const RescueLinkBootstrap());
 }
 
@@ -355,7 +357,7 @@ class _RescueHomeState extends State<RescueHome> {
   }
 
   Widget _relayCard(AppLocalizations s) {
-    final phase = switch (c.link.phase) {
+    final phase = switch (c.phase) {
       LinkPhase.off => c.networkCode == null ? s.relaySetup : s.relayOff,
       LinkPhase.searching => s.relaySearching,
       LinkPhase.resting => s.relayRest,
@@ -386,14 +388,19 @@ class _RescueHomeState extends State<RescueHome> {
       const SizedBox(height: 12),
       Row(
         children: [
-          Expanded(child: _metric('${c.link.connectedCount}', s.connected)),
+          Expanded(child: _metric('${c.connectedCount}', s.connected)),
           const SizedBox(width: 10),
           Expanded(child: _metric('${c.queued}', s.forwardQueue)),
         ],
       ),
       const SizedBox(height: 8),
-      Text(s.helpFooter, style: const TextStyle(color: muted, fontSize: 12)),
-      if (c.networkCode == null || c.link.phase == LinkPhase.error)
+      Text(
+        c.serviceRunning ? s.backgroundActive : s.backgroundInactive,
+        style: const TextStyle(color: muted, fontSize: 12),
+      ),
+      if (c.serviceRunning)
+        Text(s.helpFooter, style: const TextStyle(color: muted, fontSize: 12)),
+      if (c.networkCode == null || c.phase == LinkPhase.error)
         OutlinedButton(
           onPressed: () => setState(() => tab = 2),
           child: Text(s.settings),
