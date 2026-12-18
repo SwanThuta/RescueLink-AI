@@ -12,13 +12,14 @@ Current milestone — real Flutter **Android** SOS and relay development on Wind
 - [x] Build and verify the signed Android transport APK (version 0.1.0).
 - [x] Build and verify the signed Android SOS and relay APK (version 0.2.0). Flutter analysis and the protocol tests pass.
 - [x] Build and verify the signed Android 0.3.0 release APK with the connected-device foreground service. Analysis and all four automated tests pass.
+- [x] Build and verify the signed Android 0.4.0 release APK with concurrent intake and all rescue statuses. Flutter analysis and all seven automated tests pass.
 - [ ] Define and implement a simulated transport for independent Dart test nodes, with a controllable contact matrix, clock, message loss, duplicate delivery, and reconnects. Share the production send/receipt/retry interfaces.
 - [x] Run the three-node protocol test with separate stores and identities, a lost SOS hop receipt, persisted relay restart, duplicate reports and out-of-order response delivery.
 - [ ] Create two named Android AVDs on the Windows PC, install the debug APK, and add a third (`CitizenA`, `RelayB`, `RescueC`) if resources permit. Connect AVDs through the planned local-only debug transport. Try the existing probe over virtual local Wi-Fi separately.
 - [ ] Run the two-emulator direct rehearsal: round trip, reverse direction, disconnect-before-receipt retry, mismatched identity rejected.
 - [ ] Run the [simulated three-device relay test](design.md#simulated-android-virtual-device-relay-test) on logical nodes and then AVDs as available. A and C never share a link; B carries the SOS and acknowledgement. Check **Relayed** and **Acknowledged**, and persistence after restarting the relay.
 - [ ] Repeat the simulated relay with a disconnect before a hop receipt in each direction. Confirm original IDs and a single incident plus a single update.
-- [ ] Run the four-device simulated concurrent intake test with a bounded hub, out-of-order acknowledgements, and a waiting citizen that resumes without duplicates. Use four logical nodes or four AVDs.
+- [x] Implement bounded nearby session admission, per-peer send queues and independent rescue incident actions. Test connection reservations and four-device logical concurrent intake, including duplicates and out-of-order updates.
 - [ ] Validate the `nearby` plugin on **physical Android** phones: discovery, peer identity, bytes, receipts, disconnect callbacks, and multiple connections. Custom native integration is outside the current plan.
 - [ ] Test physical Android–Android with internet disabled. Record device models, OS versions, permissions, and failure stages. Include mismatched passphrases, disconnection, and retry. Compare several Android models before choosing the radio transport.
 
@@ -49,7 +50,8 @@ Current milestone — real Flutter **Android** SOS and relay development on Wind
 ## P0 · Offline pilot routing and security
 
 - [ ] Obtain pilot township boundaries and a locally prepared test team directory. Implement offline matching and review the behavior for missing GPS and team unavailability.
-- [ ] Deliver **On the Way** and **Rescued** updates over direct offline and relay paths. Verify that late or repeated updates leave the correct status visible.
+- [x] Implement **On the Way** and **Rescued** updates over direct offline and relay paths, with signed update history, per-incident transitions and v0.3 database migration.
+- [ ] Team test all three status stages with three simultaneous citizen devices and one rescue phone; repeat with a relay phone carrying updates back to a disconnected citizen.
 - [ ] Complete P0 access controls and data handling for guest status, citizen locations, and relayed messages.
 
 ## P0 · Verify the offline Android pilot

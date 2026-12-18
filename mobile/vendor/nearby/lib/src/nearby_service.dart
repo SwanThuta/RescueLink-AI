@@ -40,6 +40,7 @@ class PeerConnectionStateUpdate {
 class NearbyService {
   final String localPeerId;
   final String localDisplayName;
+  final int maxConnections;
   Directory? storageDirectory;
 
   final DiscoveryCoordinator _discoveryCoordinator = DiscoveryCoordinator();
@@ -59,6 +60,7 @@ class NearbyService {
   bool _isAdvertising = false;
   bool _isDiscovering = false;
   int _pendingHandshakeCount = 0;
+  final Set<String> _pendingOutgoing = {};
   AdvertisingOptions? _currentAdvertisingOptions;
   DiscoveryOptions? _currentDiscoveryOptions;
   final List<BroadcastChannel> _broadcastChannels = [];
@@ -68,7 +70,9 @@ class NearbyService {
     String? localPeerId,
     String? localDisplayName,
     this.storageDirectory,
-  }) : localPeerId = localPeerId ?? _generateRandomId(),
+    this.maxConnections = 32,
+  }) : assert(maxConnections > 0),
+       localPeerId = localPeerId ?? _generateRandomId(),
        localDisplayName = localDisplayName ?? Platform.localHostname {
     _discoveryCoordinator.localPeerId = this.localPeerId;
   }
@@ -142,6 +146,15 @@ class NearbyService {
       .where((s) => s.state == PeerConnectionState.connected)
       .map((s) => s.peer)
       .toList();
+
+  /// Includes unauthenticated handshakes and outgoing connection reservations.
+  bool get hasConnectionCapacity =>
+      _activeSessions.length +
+          _pendingHandshakeCount +
+          _pendingOutgoing
+              .where((id) => !_activeSessions.containsKey(id))
+              .length <
+      maxConnections;
 
   // --- Streams ---
 
@@ -267,6 +280,28 @@ class NearbyService {
     if (preSharedKey != null && preSharedKey.isEmpty) {
       throw ArgumentError('preSharedKey must not be empty');
     }
+    if (!hasConnectionCapacity ||
+        _activeSessions.containsKey(peer.id) ||
+        !_pendingOutgoing.add(peer.id))
+      return false;
+    try {
+      return await _requestReservedConnection(
+        peer,
+        metadata: metadata,
+        preSharedKey: preSharedKey,
+        timeout: timeout,
+      );
+    } finally {
+      _pendingOutgoing.remove(peer.id);
+    }
+  }
+
+  Future<bool> _requestReservedConnection(
+    Peer peer, {
+    required Map<String, String> metadata,
+    required String? preSharedKey,
+    required Duration timeout,
+  }) async {
     NearbyTransport transport;
 
     final String? bleServiceUuid =
@@ -315,6 +350,10 @@ class NearbyService {
       throw ArgumentError('Peer does not have IP/port or BLE device ID');
     }
 
+    if (_activeSessions.containsKey(peer.id)) {
+      await transport.close();
+      return false;
+    }
     final session = NearbySession(
       peer: peer,
       transport: transport,
@@ -325,6 +364,7 @@ class NearbyService {
       preSharedKey: preSharedKey,
     );
 
+    // Transfer the reservation to the active session without an await gap.
     _activeSessions[peer.id] = session;
 
     session.stateStream.listen((state) {
@@ -341,19 +381,36 @@ class NearbyService {
         ),
       );
       if (state == PeerConnectionState.disconnected) {
-        _activeSessions.remove(peer.id);
-        _activeSessions.remove(session.peer.id);
+        if (identical(_activeSessions[peer.id], session))
+          _activeSessions.remove(peer.id);
+        if (identical(_activeSessions[session.peer.id], session))
+          _activeSessions.remove(session.peer.id);
       }
     });
 
-    return await session.initiateHandshake(
-      metadata: metadata,
-      timeout: timeout,
-    );
+    try {
+      final connected = await session.initiateHandshake(
+        metadata: metadata,
+        timeout: timeout,
+      );
+      if (!connected)
+        await session.disconnect(reason: 'Connection not accepted');
+      return connected;
+    } catch (_) {
+      await session.disconnect(reason: 'Connection attempt failed');
+      rethrow;
+    } finally {
+      if (session.state == PeerConnectionState.disconnected) {
+        if (identical(_activeSessions[peer.id], session))
+          _activeSessions.remove(peer.id);
+        if (identical(_activeSessions[session.peer.id], session))
+          _activeSessions.remove(session.peer.id);
+      }
+    }
   }
 
   void _handleIncomingSocket(Socket socket) {
-    if (_activeSessions.length + _pendingHandshakeCount >= 32) {
+    if (!hasConnectionCapacity) {
       socket.destroy();
       return;
     }
@@ -369,7 +426,7 @@ class NearbyService {
   }
 
   void _handleIncomingBleTransport(BlePeripheralTransport transport) {
-    if (_activeSessions.length + _pendingHandshakeCount >= 32) {
+    if (!hasConnectionCapacity) {
       transport.close();
       return;
     }
@@ -422,7 +479,6 @@ class NearbyService {
                 {};
 
             handshakeTimer.cancel();
-            cleanupPending();
             await sub.cancel();
 
             if (transport is TcpTransport) {
@@ -432,10 +488,17 @@ class NearbyService {
             }
 
             // Check for existing active session with identical peer ID
+            if (_pendingOutgoing.contains(remotePeerId)) {
+              cleanupPending();
+              await transport.close();
+              onCleanup?.call();
+              return;
+            }
             if (_activeSessions.containsKey(remotePeerId)) {
               final existingSession = _activeSessions[remotePeerId];
               if (existingSession != null &&
                   existingSession.state != PeerConnectionState.disconnected) {
+                cleanupPending();
                 // Reject duplicate connection request to prevent unmanaged orphaned sessions
                 await transport.sendFrame(
                   PacketFrame.handshakeAck(
@@ -481,6 +544,8 @@ class NearbyService {
                   : null,
             );
 
+            // Keep the incoming slot until the session has been registered.
+            cleanupPending();
             _activeSessions[peer.id] = session;
 
             session.stateStream.listen((state) {
@@ -492,7 +557,8 @@ class NearbyService {
                 ),
               );
               if (state == PeerConnectionState.disconnected) {
-                _activeSessions.remove(peer.id);
+                if (identical(_activeSessions[peer.id], session))
+                  _activeSessions.remove(peer.id);
               }
             });
 

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:nearby/nearby.dart';
 import 'package:universal_ble/universal_ble.dart';
@@ -34,6 +36,9 @@ class RelayLink {
   final _cooldown = <String, DateTime>{};
   final _retryRounds = <String, int>{};
   final _receiving = <Future<void>>{};
+  final _sendQueues = <String, Future<void>>{};
+  final _sessionGeneration = <String, int>{};
+  final _random = Random();
   NearbyService? _service;
   Timer? _outboxTimer;
   String? _key;
@@ -72,6 +77,7 @@ class RelayLink {
       final service = NearbyService(
         localPeerId: _endpointId,
         localDisplayName: 'RescueLink',
+        maxConnections: _maxPeers,
       );
       _service = service;
       _subscriptions.addAll([
@@ -84,6 +90,7 @@ class RelayLink {
           final peer = event.peer.id;
           log('$peer: ${event.state.name}');
           if (event.state == PeerConnectionState.connected) {
+            _sessionGeneration[peer] = (_sessionGeneration[peer] ?? 0) + 1;
             _lastActivity[peer] = DateTime.now();
             if (connectedCount > _maxPeers) {
               unawaited(_disconnect(service, peer));
@@ -96,12 +103,16 @@ class RelayLink {
             engine.disconnected(peer);
             _lastActivity.remove(peer);
             _retryRounds.remove(peer);
-            _cooldown[peer] = DateTime.now().add(_peerCooldown);
+            _deferPeer(peer);
+            _sessionGeneration[peer] = (_sessionGeneration[peer] ?? 0) + 1;
+            _sendQueues.remove(peer);
             if (connectedCount == 0) {
               _outboxTimer?.cancel();
               _outboxTimer = null;
               _phase(LinkPhase.searching);
             }
+            // A slot has opened; another recently discovered phone may be waiting.
+            _discover(service, service.discoveredPeers);
           }
           changed();
         }, onError: (Object error) => _fail('Connection: $error')),
@@ -146,11 +157,12 @@ class RelayLink {
     _cooldown.removeWhere((_, until) => !until.isAfter(now));
     final connected = service.connectedPeers.map((peer) => peer.id).toSet();
     for (final peer in peers) {
-      if (connected.length + _connecting.length >= _maxPeers) break;
+      if (!service.hasConnectionCapacity) break;
       // A scan result may arrive before its manufacturer-data scan response.
       // Wait for the advertised stable ID instead of using a temporary MAC.
       if (!_endpointPattern.hasMatch(peer.id) ||
           _endpointId.compareTo(peer.id) >= 0 ||
+          now.difference(peer.lastSeen) > const Duration(seconds: 25) ||
           connected.contains(peer.id) ||
           _cooldown.containsKey(peer.id) ||
           !_connecting.add(peer.id)) {
@@ -158,6 +170,12 @@ class RelayLink {
       }
       unawaited(_connect(service, peer));
     }
+  }
+
+  void _deferPeer(String peer) {
+    _cooldown[peer] = DateTime.now().add(
+      _peerCooldown + Duration(seconds: _random.nextInt(15)),
+    );
   }
 
   Future<void> _connect(NearbyService service, Peer peer) async {
@@ -168,17 +186,18 @@ class RelayLink {
         timeout: const Duration(seconds: 20),
       );
       if (!accepted && _service == service) {
-        _cooldown[peer.id] = DateTime.now().add(_peerCooldown);
+        _deferPeer(peer.id);
       }
     } catch (error) {
       if (_service == service) {
-        _cooldown[peer.id] = DateTime.now().add(_peerCooldown);
+        _deferPeer(peer.id);
       }
       log('Peer ${peer.id}: $error');
     } finally {
       if (_service == service) {
         _connecting.remove(peer.id);
         changed();
+        _discover(service, service.discoveredPeers);
       }
     }
   }
@@ -199,7 +218,10 @@ class RelayLink {
   Future<void> checkDiscovery() async {
     final service = _service;
     if (service == null || _connecting.isNotEmpty) return;
-    if (await UniversalBle.isScanning()) return;
+    if (await UniversalBle.isScanning()) {
+      _discover(service, service.discoveredPeers);
+      return;
+    }
     if (_service != service) return;
     try {
       await service.stopDiscovery();
@@ -222,7 +244,7 @@ class RelayLink {
   }
 
   Future<void> _disconnect(NearbyService service, String peer) async {
-    _cooldown[peer] = DateTime.now().add(_peerCooldown);
+    _deferPeer(peer);
     try {
       await service.disconnect(peer, reason: 'Relay session idle');
     } catch (error) {
@@ -232,6 +254,23 @@ class RelayLink {
       _lastActivity.remove(peer);
       _retryRounds.remove(peer);
     }
+  }
+
+  /// Serialize payload and receipt writes for each peer independently. A slow
+  /// phone cannot hold the send queue of any other connected phone.
+  Future<void> _send(NearbyService service, String peer, Uint8List bytes) {
+    final generation = _sessionGeneration[peer];
+    final previous = _sendQueues[peer] ?? Future.value();
+    final next = previous.then((_) async {
+      if (_service != service ||
+          _sessionGeneration[peer] != generation ||
+          !service.connectedPeers.any((connected) => connected.id == peer)) {
+        throw StateError('Peer disconnected before transfer');
+      }
+      await service.sendBytes(peer, bytes);
+    });
+    _sendQueues[peer] = next.then((_) {}, onError: (Object _) {});
+    return next;
   }
 
   Future<void> _flush(NearbyService service, String peer) async {
@@ -258,7 +297,7 @@ class RelayLink {
       for (final frame in frames.take(8)) {
         if (_service != service) break;
         engine.noteOffered(peer, frame);
-        await service.sendBytes(peer, frame.encode());
+        await _send(service, peer, frame.encode());
         _lastActivity[peer] = DateTime.now();
       }
     } catch (error) {
@@ -287,7 +326,7 @@ class RelayLink {
       _lastActivity[peer] = DateTime.now();
       _retryRounds.remove(peer);
       if (receipt != null && _service == service) {
-        await service.sendBytes(peer, receipt.encode());
+        await _send(service, peer, receipt.encode());
       }
       flush();
     } catch (error) {
@@ -320,6 +359,8 @@ class RelayLink {
     _lastActivity.clear();
     _cooldown.clear();
     _retryRounds.clear();
+    _sendQueues.clear();
+    _sessionGeneration.clear();
     _key = null;
     _phase(LinkPhase.off);
   }

@@ -335,6 +335,17 @@ class _RescueHomeState extends State<RescueHome> {
 
   List<Widget> _rescue(AppLocalizations s) {
     final requests = c.incidents.where((item) => item.incoming).toList();
+    requests.sort((a, b) {
+      final stage = a.rescueStage.index.compareTo(b.rescueStage.index);
+      return stage == 0 ? b.createdAt.compareTo(a.createdAt) : stage;
+    });
+    final newCount = requests
+        .where((item) => item.rescueStage == RescueStage.unconfirmed)
+        .length;
+    final rescuedCount = requests
+        .where((item) => item.rescueStage == RescueStage.rescued)
+        .length;
+    final respondingCount = requests.length - newCount - rescuedCount;
     return [
       _relayCard(s),
       _card([
@@ -351,6 +362,16 @@ class _RescueHomeState extends State<RescueHome> {
         ),
       ]),
       _heading(s.rescueInbox),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _metric('$newCount', s.newRequests)),
+          const SizedBox(width: 8),
+          Expanded(child: _metric('$respondingCount', s.responding)),
+          const SizedBox(width: 8),
+          Expanded(child: _metric('$rescuedCount', s.rescued)),
+        ],
+      ),
       if (requests.isEmpty) _empty(Icons.inbox_outlined, s.emptyInbox),
       for (final incident in requests) _incidentCard(s, incident),
     ];
@@ -494,6 +515,12 @@ class _RescueHomeState extends State<RescueHome> {
       DeliveryStage.relayed => s.relayed,
       DeliveryStage.delivered => s.delivered,
     };
+    final nextStage = switch (item.rescueStage) {
+      RescueStage.unconfirmed => RescueStage.acknowledged,
+      RescueStage.acknowledged => RescueStage.onTheWay,
+      RescueStage.onTheWay => RescueStage.rescued,
+      RescueStage.rescued => null,
+    };
     return _card([
       Row(
         children: [
@@ -510,28 +537,95 @@ class _RescueHomeState extends State<RescueHome> {
       const SizedBox(height: 8),
       _status(
         s.response,
-        item.acknowledged ? s.acknowledged : s.waitingRescue,
-        item.acknowledged,
+        _rescueStatusLabel(s, item.rescueStage),
+        item.rescueStage != RescueStage.unconfirmed,
       ),
-      if (item.expired && !item.acknowledged)
+      if (item.expired && item.rescueStage == RescueStage.unconfirmed)
         Text(s.expired, style: const TextStyle(color: red)),
+      if (item.updates.isNotEmpty)
+        ExpansionTile(
+          key: PageStorageKey('updates-${item.id}'),
+          tilePadding: EdgeInsets.zero,
+          title: Text(s.statusHistory),
+          children: [
+            for (final update in item.updates)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.check_circle_outline, color: green),
+                title: Text(_rescueStatusLabel(s, update.stage)),
+                subtitle: Text(
+                  update.reportedAt == null
+                      ? s.updateTimeUnknown
+                      : _time(update.reportedAt!),
+                ),
+              ),
+          ],
+        ),
       const SizedBox(height: 10),
       if (item.location != null)
         _fixDetails(s, item.location!)
       else
         Text(s.locationUnavailable, style: const TextStyle(color: muted)),
-      if (item.incoming && !item.acknowledged)
+      if (item.incoming && nextStage != null)
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: c.busy
+            onPressed: c.isUpdatingIncident(item.id)
                 ? null
-                : () => _action(() => c.acknowledge(item.id), s.acknowledged),
-            icon: const Icon(Icons.check_circle_outline),
-            label: Text(s.ackAction),
+                : () => _reportStatus(s, item.id, nextStage),
+            icon: Icon(
+              nextStage == RescueStage.onTheWay
+                  ? Icons.directions
+                  : Icons.check_circle_outline,
+            ),
+            label: Text(switch (nextStage) {
+              RescueStage.acknowledged => s.ackAction,
+              RescueStage.onTheWay => s.onTheWayAction,
+              RescueStage.rescued => s.rescuedAction,
+              RescueStage.unconfirmed => s.waitingRescue,
+            }),
           ),
         ),
     ]);
+  }
+
+  String _rescueStatusLabel(AppLocalizations s, RescueStage stage) =>
+      switch (stage) {
+        RescueStage.unconfirmed => s.waitingRescue,
+        RescueStage.acknowledged => s.acknowledged,
+        RescueStage.onTheWay => s.onTheWay,
+        RescueStage.rescued => s.rescued,
+      };
+
+  Future<void> _reportStatus(
+    AppLocalizations s,
+    String id,
+    RescueStage stage,
+  ) async {
+    if (stage == RescueStage.rescued) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(s.rescuedAction),
+          content: Text(s.rescuedConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(s.rescuedAction),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await _action(
+      () => c.updateRescueStatus(id, stage),
+      _rescueStatusLabel(s, stage),
+    );
   }
 
   Widget _status(String title, String value, bool positive) => Column(

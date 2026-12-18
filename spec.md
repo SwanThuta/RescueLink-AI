@@ -44,6 +44,7 @@ Every SOS has a unique ID, creation timestamp, and delivery status. Include coor
 | P0 · Essential | Direct offline SOS transfer | Discover nearby Android phones and exchange messages without internet. Support multiple direct citizen connections where the validated transport permits. Confirm the same protocol later on iOS. |
 | P0 · Essential | Multi-hop relay | Store, carry, and forward One-Touch SOS requests, team delivery receipts, and verified rescue updates through intermediate phones. |
 | P0 · Essential | Two-way offline rescue status | Return verified team updates to the originating citizen under the same SOS ID, directly or through relays. |
+| P0 · Essential | Concurrent SOS intake | Reserve bounded nearby connection slots; accept several independent SOS requests and keep each incident's status and encrypted return updates associated with the originating citizen. |
 | P0 · Essential | Basic offline security | Use pre-enrolled test team keys, authenticate each exchange and team update, and protect citizen location and relayed content. No server or administrator website dependency for the P0 test. |
 | P1 · Important | Administrator, server and credential administration | Organization approval, team accounts, issuance, renewal, revocation, and local coordinator workflow. |
 | P1 · Important | Online SOS communication | Match incidents on the server, deliver SOS requests to verified teams, and return status updates to citizens. |
@@ -104,7 +105,7 @@ Enforce unique SOS and update IDs so arrival over more than one path can resolve
 | Relay queue and forwarding history | Persist protected SOS requests, team receipts, and rescue updates with their routing references, expiry, and hop receipts. Resume transfers after a disconnect or restart. |
 | Test trust and device identity | Persist stable device identity, locally enrolled test team public keys and scope, and protected key references. Formal credential management is P1. |
 
-Write outgoing SOS or status changes together with their outbox entries so a restart does not lose a pending transfer. In P1, add local metadata for captured text and media and references to any files available on the device. Guest access across devices, offline verification, update ordering, and retention periods remain open for review.
+Write outgoing SOS or status changes together with their outbox entries so a restart does not lose a pending transfer. Record verified status events independently and advance the current rescue stage monotonically. In P1, add local metadata for captured text and media and references to any files available on the device. Guest access across devices, production offline verification, and retention periods remain open for review.
 
 ## P0 acceptance scenarios
 
@@ -112,7 +113,7 @@ Write outgoing SOS or status changes together with their outbox entries so a res
 2. With internet disabled, the sample Maubin coordinates resolve to a verified Maubin team. Once the fallback policy is approved, test the neighboring-township path separately.
 3. With internet disabled on both devices, the citizen sends a direct SOS to a nearby verified team device and receives a direct rescue status update under the same SOS ID.
 4. In the [simulated Android virtual-device relay test](design.md#simulated-android-virtual-device-relay-test), run three independent logical devices on the PC. Start with Dart tests, then use three Android emulators when practical. Keep the citizen and rescue virtual devices out of simulated range. The intermediate device stores and carries the SOS, then carries the team's verified acknowledgement back under the original SOS ID. The citizen sees **Relayed** after the relay saves the SOS and **Acknowledged** only after the team's response arrives. Repeat on physical phones when three are available using the [three-phone offline relay test](design.md#three-phone-offline-relay-test).
-5. Retries across a disconnect and duplicate arrivals by direct or relay paths leave one incident per SOS ID and one update per update ID. An unauthorized device cannot issue a status update that the citizen app treats as verified.
+5. Retries across a disconnect and duplicate arrivals by direct or relay paths leave one incident per SOS ID and one update per update ID. An unauthorized device cannot issue a status update that the citizen app treats as verified. Send Acknowledged, On the Way and Rescued over independent paths; a later stage arriving before earlier updates remains current after those earlier updates arrive.
 6. Repeat the direct exchange on two Android emulators and two physical Android phones when available. Simulate three-device relay and four-device concurrent intake before later physical tests. Record logical device or AVD names, API or OS versions, simulated or real-radio transport, failure stage and outcomes. Keep simulated and physical test results distinct. These P0 tests use local test trust and no server. iOS pairings are deferred.
 
 ## P1 acceptance scenarios

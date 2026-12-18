@@ -84,25 +84,44 @@ class RelayEngine {
   }
 
   Future<void> acknowledge(String sosId) async {
+    await updateRescueStatus(sosId, RescueStage.acknowledged);
+  }
+
+  /// Only the assigned rescue device can advance a local incident. A repeat
+  /// tap is idempotent, and competing writes are checked inside the transaction.
+  Future<void> updateRescueStatus(String sosId, RescueStage stage) async {
     final incident = await store.findIncident(store.database, sosId);
-    if (incident == null || !incident.incoming || incident.acknowledged) return;
+    if (incident == null ||
+        !incident.incoming ||
+        incident.team?.id != identity.public.id) {
+      throw StateError('Only the receiving rescue team can report progress');
+    }
+    if (incident.rescueStage == stage) return;
+    if (stage.index != incident.rescueStage.index + 1) {
+      throw StateError('Invalid rescue status transition');
+    }
     final now = _clock();
     final update = await RelayEnvelope.seal(
       identity: identity,
       recipient: incident.sender,
-      kind: RelayKind.acknowledged,
+      kind: RelayKind.forStage(stage),
       sosId: sosId,
       now: now,
       body: {},
     );
     await store.database.transaction((tx) async {
-      final changed = await tx.update(
-        'incidents',
-        {'ack_id': update.id},
-        where: 'id = ? AND incoming = 1 AND ack_id IS NULL',
-        whereArgs: [sosId],
-      );
-      if (changed == 1) await store.saveEnvelope(tx, update, relayMaxHops, now);
+      final current = await store.findIncident(tx, sosId);
+      if (current == null ||
+          !current.incoming ||
+          current.team?.id != identity.public.id) {
+        throw StateError('Rescue incident is unavailable');
+      }
+      if (current.rescueStage == stage) return;
+      if (stage.index != current.rescueStage.index + 1) {
+        throw StateError('Rescue status has changed');
+      }
+      await store.saveEnvelope(tx, update, relayMaxHops, now);
+      await store.recordRescueUpdate(tx, update, stage, now);
     });
   }
 
@@ -203,13 +222,9 @@ class RelayEngine {
             envelope.sosId,
             DeliveryStage.delivered,
           );
-          if (envelope.kind == RelayKind.acknowledged) {
-            await tx.update(
-              'incidents',
-              {'ack_id': envelope.id},
-              where: 'id = ? AND ack_id IS NULL',
-              whereArgs: [envelope.sosId],
-            );
+          final stage = envelope.kind.rescueStage;
+          if (stage != null) {
+            await store.recordRescueUpdate(tx, envelope, stage, now);
           }
         }
       }

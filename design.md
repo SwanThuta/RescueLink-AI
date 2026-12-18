@@ -4,7 +4,7 @@ The interface and architecture below are proposals for implementing [spec.md](sp
 
 ## Flutter Android focus and offline prototype
 
-### Android implementation milestones 0.2.0 and 0.3.0
+### Android implementation milestones 0.2.0–0.4.0
 
 - The Burmese-first Flutter app provides Citizen, Rescue Team and Settings screens. English is selectable; language-specific typography and wrapping are used. Each phone can relay regardless of its selected screen. Test teams are enrolled by public key and phones share a test network passphrase. This pilot does not have production credential issuance.
 - The Dart relay engine persists incidents, encrypted envelopes and per-peer receipts in SQLite. It uses signed, recipient-encrypted SOS and status envelopes, stable IDs, a 72-hour lifetime and an eight-hop limit. A receipt is produced after the receiver commits its local transaction. Delivery progress and signed team acknowledgement are distinct.
@@ -15,6 +15,9 @@ The interface and architecture below are proposals for implementing [spec.md](sp
 - The service holds neither a permanent CPU wake lock nor a Wi-Fi lock. It starts transfer retries only while peers are connected, releases idle sessions after approximately 40 seconds, applies reconnect cooldown and limits retries within a session. A 60-second watchdog attempts to recover an interrupted scan or failed radio when Android schedules it. All outstanding envelopes survive service restart in SQLite. No automatic launch is requested at boot or after an app update.
 - Android and manufacturer battery policies can suspend or stop even a foreground service; a force-stop requires reopening the app. Android 10–11 background BLE permissions may also limit scan results. Team members must measure screen-off relay reliability and battery endurance before claiming 24–48-hour operation.
 - The upstream Universal BLE package still uses its default connectable advertising settings. Measure idle advertising power as well as scanning and transfer power. If needed, evaluate lower advertising frequency with real contact-time measurements.
+- Version 0.4.0 reserves up to three nearby session slots across incoming and outgoing handshakes. Each connected peer has an independent serialized message/receipt queue; excess connections retry after a staggered cooldown, and idle sessions release their slots. Direct-recipient envelopes take precedence within each peer's outbox. Physical concurrent BLE capacity remains a team validation task.
+- The rescue inbox shows new, responding and rescued counts and independent incident actions. A team progresses a single incident through Acknowledged, On the Way and Rescued. Updates are signed and encrypted to the original citizen and saved atomically with the local stage. Intermediate phones retain and forward them using the original SOS ID and the update's own stable ID.
+- SQLite schema v2 stores verified update history with the reported event time and local record time, while the displayed stage only advances. A v0.3 acknowledgement migrates without losing its ID. Legacy timestamps are retained when available. Older app versions do not recognize the new status envelope kinds; all relay participants should install 0.4.0 for the full flow.
 - The PC test exercises independent database-backed protocol nodes. Physical radio, multi-device connection limits, GPS behavior and battery measurements are team-member acceptance tests.
 
 ### P1 gateway upload
@@ -237,7 +240,7 @@ Target a star-shaped intake topology if the validated Flutter transport supports
 | The team taps **Acknowledge SOS** | Save the update with its `update_id`, `sos_id`, and the incident's originating device identity. Send it only to that device on its active connection, then wait for its matching receipt. Other citizens' connections and queued updates continue independently. |
 | The originating citizen has disconnected | Keep the update queued for that device. When it reconnects, verify the saved device association and send the same update on its new connection. Nearby endpoint IDs identify active connections. Persist the authenticated device identity to recognize a returning guest. |
 
-The planned hub will reserve a bounded number of sessions, decline excess sessions, and release idle ones while checking its outbox. Persist queued requests and acknowledgements in SQLite across reconnects and language switches. The phone test will establish practical session limits on pilot devices.
+The v0.4.0 hub reserves three session slots, including pending handshakes in both directions. Excess requests retry after a cooldown, and idle sessions release slots. Independent per-peer queues and persistent encrypted envelopes keep SOS and rescue updates associated with their original citizens across reconnects. The phone test will establish practical simultaneous BLE limits on pilot devices.
 
 First run this on four Android emulators using the simulated transport and explicit in-range links. Then repeat on physical Android phones with internet off. Send three SOS requests close together and verify that the rescue inbox shows three distinct incidents. Acknowledge them in a different order and confirm each citizen receives only the update for their own SOS. Run the reconnect test with one citizen disconnected during acknowledgement. For the busy test, temporarily cap the hub at two connections and confirm that a waiting request resumes as capacity returns, with one saved incident and one copy of each update.
 

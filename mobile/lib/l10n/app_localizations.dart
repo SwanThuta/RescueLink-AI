@@ -305,6 +305,54 @@ abstract class AppLocalizations {
   /// **'Acknowledged'**
   String get acknowledged;
 
+  /// No description provided for @onTheWay.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way'**
+  String get onTheWay;
+
+  /// No description provided for @rescued.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescued'**
+  String get rescued;
+
+  /// No description provided for @responding.
+  ///
+  /// In en, this message translates to:
+  /// **'Responding'**
+  String get responding;
+
+  /// No description provided for @onTheWayAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark on the way'**
+  String get onTheWayAction;
+
+  /// No description provided for @rescuedAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark rescued'**
+  String get rescuedAction;
+
+  /// No description provided for @rescuedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm that the rescue is complete. This SOS will be marked as rescued.'**
+  String get rescuedConfirm;
+
+  /// No description provided for @statusHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescue status history'**
+  String get statusHistory;
+
+  /// No description provided for @updateTimeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Original time unavailable'**
+  String get updateTimeUnknown;
+
   /// No description provided for @waitingRescue.
   ///
   /// In en, this message translates to:

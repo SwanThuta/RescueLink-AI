@@ -114,6 +114,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get acknowledged => 'Acknowledged';
 
   @override
+  String get onTheWay => 'On the way';
+
+  @override
+  String get rescued => 'Rescued';
+
+  @override
+  String get responding => 'Responding';
+
+  @override
+  String get onTheWayAction => 'Mark on the way';
+
+  @override
+  String get rescuedAction => 'Mark rescued';
+
+  @override
+  String get rescuedConfirm =>
+      'Confirm that the rescue is complete. This SOS will be marked as rescued.';
+
+  @override
+  String get statusHistory => 'Rescue status history';
+
+  @override
+  String get updateTimeUnknown => 'Original time unavailable';
+
+  @override
   String get waitingRescue => 'Awaiting team response';
 
   @override

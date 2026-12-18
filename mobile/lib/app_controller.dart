@@ -38,6 +38,8 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   int queued = 0;
   bool locating = false;
   bool busy = false;
+  final _updatingIncidents = <String>{};
+  bool isUpdatingIncident(String id) => _updatingIncidents.contains(id);
   bool locationDenied = false;
   bool locationFailed = false;
   bool _foreground = true;
@@ -401,17 +403,16 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> acknowledge(String id) async {
-    if (busy) return;
-    busy = true;
+  Future<void> updateRescueStatus(String id, RescueStage stage) async {
+    if (!_updatingIncidents.add(id)) return;
     _notify();
     try {
-      await engine.acknowledge(id);
+      await engine.updateRescueStatus(id, stage);
       await _reload();
       searchNow();
       FlutterForegroundTask.sendDataToTask('flush');
     } finally {
-      busy = false;
+      _updatingIncidents.remove(id);
       _notify();
     }
   }

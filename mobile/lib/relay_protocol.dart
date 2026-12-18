@@ -118,7 +118,29 @@ class RelayIdentity {
       (await Ed25519().sign(bytes, keyPair: _signing)).bytes;
 }
 
-enum RelayKind { sos, teamReceived, acknowledged }
+enum RescueStage { unconfirmed, acknowledged, onTheWay, rescued }
+
+enum RelayKind {
+  sos,
+  teamReceived,
+  acknowledged,
+  onTheWay,
+  rescued;
+
+  RescueStage? get rescueStage => switch (this) {
+    RelayKind.sos || RelayKind.teamReceived => null,
+    RelayKind.acknowledged => RescueStage.acknowledged,
+    RelayKind.onTheWay => RescueStage.onTheWay,
+    RelayKind.rescued => RescueStage.rescued,
+  };
+
+  static RelayKind forStage(RescueStage stage) => switch (stage) {
+    RescueStage.unconfirmed => throw ArgumentError('No update for unconfirmed'),
+    RescueStage.acknowledged => RelayKind.acknowledged,
+    RescueStage.onTheWay => RelayKind.onTheWay,
+    RescueStage.rescued => RelayKind.rescued,
+  };
+}
 
 class LocationFix {
   const LocationFix(

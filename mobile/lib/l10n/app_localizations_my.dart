@@ -117,6 +117,31 @@ class AppLocalizationsMy extends AppLocalizations {
   String get acknowledged => 'ကယ်ဆယ်ရေးအဖွဲ့ အတည်ပြုလက်ခံပြီး';
 
   @override
+  String get onTheWay => 'ကယ်ဆယ်ရန် လာနေပါပြီ';
+
+  @override
+  String get rescued => 'ကယ်ဆယ်ပြီးပါပြီ';
+
+  @override
+  String get responding => 'တုံ့ပြန်နေသည်';
+
+  @override
+  String get onTheWayAction => 'လာနေကြောင်း အကြောင်းကြားရန်';
+
+  @override
+  String get rescuedAction => 'ကယ်ဆယ်ပြီးကြောင်း သတ်မှတ်ရန်';
+
+  @override
+  String get rescuedConfirm =>
+      'ကယ်ဆယ်ခြင်း ပြီးဆုံးကြောင်း အတည်ပြုပါ။ ဤ SOS ကို ကယ်ဆယ်ပြီးဟု သတ်မှတ်ပါမည်။';
+
+  @override
+  String get statusHistory => 'ကယ်ဆယ်ရေး အခြေအနေမှတ်တမ်း';
+
+  @override
+  String get updateTimeUnknown => 'မူလအချိန် မသိရှိရပါ';
+
+  @override
   String get waitingRescue => 'ကယ်ဆယ်ရေးအဖွဲ့ တုံ့ပြန်မှုကို စောင့်နေသည်';
 
   @override
