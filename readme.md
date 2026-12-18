@@ -17,6 +17,12 @@ The Flutter project is in `mobile/`. The signed Android debug APK is available a
 
 The three-phone store-and-forward relay is the next feature after direct transport validation. Real SOS requests, production credentials, and the persistent relay queue are later milestones.
 
+### Free iPhone test installation from Windows
+
+The [unsigned iOS workflow](.github/workflows/ios-unsigned.yml) builds the release-mode device app on a GitHub macOS runner when Flutter files or the workflow change on `codex/flutter-offline-relay`. It packages the arm64 app as an unsigned IPA and uploads the `rescuelink-ios-unsigned` artifact. Open the repository's [Actions tab](https://github.com/SwanThuta/RescueLink-AI/actions), select the successful **Build unsigned iOS IPA** run, download its artifact, and extract the IPA.
+
+Use [Sideloadly](https://sideloadly.io/) on Windows to sign and install the extracted IPA with a free Apple Account. Connect and unlock an iPhone over USB, grant the requested device trust, and enable Developer Mode as prompted. Each tester can use their own Apple Account. Free provisioning expires after seven days, so refresh or re-sign the app before it expires. See [Apple's personal team limitations](https://developer.apple.com/help/account/basics/about-your-developer-account). Internet is needed to sign and install; disable internet after the installation for the Bluetooth-only round-trip test.
+
 ## Proposed contest demo
 
 The primary planned contest demonstration is the [three-phone offline relay test](design.md#three-phone-offline-relay-test) with Android and iOS represented. Disable internet access and keep the required radios enabled. Send a guest One-Touch SOS while the citizen and rescue phones are out of direct range. An intermediate phone carries the message to the pre-enrolled test rescue team and returns the signed acknowledgement under the same SOS ID. Also run the four-phone concurrent direct intake test and check reconnects and duplicate handling. Use sample Maubin data and locally enrolled test identities. Server features and speech-to-text integration follow later.

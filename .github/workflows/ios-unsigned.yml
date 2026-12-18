@@ -1,0 +1,83 @@
+name: Build unsigned iOS IPA
+
+on:
+  push:
+    branches:
+      - codex/flutter-offline-relay
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/ios-unsigned.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+
+      - name: Check toolchain and dependencies
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter pub get --enforce-lockfile
+
+      - name: Analyze and test
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+      - name: Build unsigned iPhone device app
+        run: flutter build ios --release --no-codesign --no-pub
+
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$PWD/build/ios/iphoneos/Runner.app"
+          test -f "$app/Info.plist"
+          test -f "$app/Runner"
+          lipo -verify_arch arm64 "$app/Runner"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSBluetoothAlwaysUsageDescription' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSBonjourServices:0' "$app/Info.plist" | grep -Fx '_rescue-test._tcp'
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          output="$PWD/build/ios/ipa"
+          mkdir -p "$output"
+          package_dir=$(mktemp -d "$RUNNER_TEMP/rescuelink-ipa.XXXXXX")
+          mkdir -p "$package_dir/Payload"
+          ditto "$app" "$package_dir/Payload/Runner.app"
+          ipa="$output/RescueLink-Offline-Test-${version}-unsigned.ipa"
+          ditto -c -k --keepParent "$package_dir/Payload" "$ipa"
+          unzip -tq "$ipa"
+          unzip -l "$ipa" Payload/Runner.app/Info.plist Payload/Runner.app/Runner
+          shasum -a 256 "$ipa"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: rescuelink-ios-unsigned
+          path: mobile/build/ios/ipa/*.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
