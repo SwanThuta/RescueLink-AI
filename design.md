@@ -2,6 +2,15 @@
 
 The interface and architecture below are proposals for implementing [spec.md](spec.md) after context review.
 
+## Flutter pivot and offline prototype
+
+- Preserve the Kotlin `0.3-demo` as a reference for screens, Burmese strings, SOS IDs, persistent storage, and direct receipt behavior. Future application implementation is planned in Flutter and Dart.
+- First evaluate an existing cross-platform Flutter plugin. The first experimental candidate is `nearby` 0.2.2, using interoperable BLE GATT and local Wi-Fi rather than Google Nearby's platform SDK. The older Google Nearby Flutter wrappers reviewed use either incompatible iOS transport or older Android build tooling. Verify discovery, peer identity, two-way byte messages, disconnects, and concurrent sessions. The chosen product transport remains open pending physical-device tests. No custom Kotlin or Swift integration is planned.
+- Keep the shared SOS protocol, trust checks, persistent outbox, relay queue, and status lifecycle in Flutter/Dart. Use Drift/SQLite for persistence. Keep transport endpoints transient and stable device identities independent of them.
+- Run a small transport proof of concept first. Test Android–Android, Android–iOS in both directions, and iOS–iOS with internet disabled and both apps open. Capture platform, OS, permissions, connection stage, errors, and success/failure. Then test relay and concurrent multi-device intake.
+- The P0 prototype uses locally enrolled test team identities and sample township data. Administrator website, server APIs, online delivery, production organization approval, and the local coordinator tool are P1. No online service is a prerequisite for the P0 round trip.
+- Develop and test Android on Windows. Arrange macOS/Xcode access for iOS builds and signed device testing. Mixed-platform radio behavior must be checked on physical phones.
+
 ## App screens and references
 
 | Screen or flow | Proposed behavior | Supplied concept |
@@ -9,9 +18,37 @@ The interface and architecture below are proposals for implementing [spec.md](sp
 | Citizen home | Burmese-first prompt with a prominent One-Touch SOS, secondary voice/image/text actions, and GPS and Bluetooth readiness. | Images 1 and 2 |
 | Citizen status | Show the saved incident and delivery progress, then show the team's latest verified update when received. | Images 1 and 3 |
 | Team dashboard and incident details | Show an incident list, map location when available, structured emergency details, information sources, and original content when available. Provide acknowledgement and follow-up status actions. P1 adds a [suggested review priority](#p1-advanced-rescue-prioritization). | Images 1 and 3 |
-| Offline relay | In the [P1 multi-hop relay flow](#p1-multi-hop-relay), intermediate phones store an SOS or status update and forward it when the next device is reachable. | Image 4 |
+| Offline relay | In the [P0 multi-hop relay flow](#p0-multi-hop-relay), intermediate phones store an SOS or status update and forward it when the next device is reachable. | Image 4 |
 
 Counts, urgency labels, locations, and example reports shown in the concepts are illustrative. Burmese copy, accessibility, and accidental-tap handling are open for review.
+
+## P0 Burmese and English localization
+
+Start with the One-Touch SOS flow on both phones. Internationalization (i18n) prepares the Flutter app to display either language. Localization supplies the reviewed Burmese and English wording. The interface works offline. Burmese report processing follows its [own P1 flow](#p1-sos-processing-flows).
+
+### Language choice and Flutter resources
+
+- Preserve the `0.3-demo` behavior where **မြန်မာ** opens by default and **English** can be selected from either role. Save the selection on each device across restarts.
+- Port the existing Burmese and English Android string resources to Flutter ARB resources using generated localization. Bundle both languages, use English fallback, and keep protocol/status identifiers independent of translated text.
+- Define separate Flutter text styles for Burmese and English. Use the existing 16/15 body-size and 5/2 extra-line-spacing values as visual reference, then validate appropriate font size, line height, wrapping, expandable buttons, and glyph rendering on both platforms and with system text scaling.
+- Keep `sos_id`, team codes, coordinates, timestamps, and status codes stable in storage and messages. For example, an `acknowledged` update always carries the same status code, while each phone shows the wording for its chosen language. Use the report's actual `language` where known independently of the interface language.
+
+### First translation pass
+
+| Area | Text to cover |
+| --- | --- |
+| Citizen SOS | Role and navigation labels, One-Touch SOS action, optional GPS, Nearby access, and save or retry feedback. |
+| Rescue team | Role and incident list, **Acknowledge SOS**, status actions, and whether an update reached the citizen. |
+| Delivery and rescue progress | Review the wording for saved locally, pending, delivered to the rescue phone, acknowledged, on the way, and rescued. A reader should be able to tell when a team has actually responded. |
+| Accessibility and later features | Translate button descriptions and status announcements with the first screens. Extend the glossary to township names, text and voice prompts, image descriptions, and notifications as those screens are built. |
+
+Ask a native Burmese speaker and a rescue team reviewer to check the emergency wording and status meanings. Retain citizen text as submitted in incident records. Use Unicode Burmese for the app and accepted text path, with a separate legacy Zawgyi decision if pilot devices need it. Evaluate platform Myanmar fonts and a bundled Unicode fallback if target devices show rendering problems. [Unicode guidance on Burmese fonts and legacy encodings](https://www.unicode.org/faq/myanmar.html)
+
+### Test the localized SOS flow
+
+1. Run one phone in Burmese and the other in English with internet disabled. Send and acknowledge the same SOS and verify that both screens display equivalent states under the same SOS ID.
+2. Switch the app language while a request is pending. Reopen the app and verify that the language choice and SOS history persist and that transfer can resume if the screen is recreated.
+3. Review Burmese rendering on pilot phones at normal and large text sizes. Check combining marks, wrapped labels, missing glyphs, TalkBack and VoiceOver labels. Test permission denial, failed delivery, and missing GPS in both languages. Every critical message should have reviewed wording in both resource sets.
 
 ## P0 user flows
 
@@ -19,19 +56,19 @@ These flows are planning proposals. Screen labels below describe the intended me
 
 ### Citizen flow — Create and track an SOS
 
-1. Open the Burmese-first home screen and choose One-Touch SOS, text, voice, or image. A citizen can start without signing in. One-Touch SOS creates a preset request. The other options follow the [SOS processing flows](#p0-sos-processing-flows) and can add AI-derived details when available.
+1. Open the Burmese-first home screen and choose One-Touch SOS to create a preset request without signing in. P1 adds [text, voice, and image SOS](#p1-sos-processing-flows) with AI-derived details when available.
 2. Attach GPS coordinates and accuracy if available. If GPS or AI is unavailable, the citizen can still create a basic SOS. The proposed [township matching flow](#p0-township-matching) lets the citizen add a township after saving the request.
 3. Open the incident status screen after the app saves the request and assigns its SOS ID. Show **SOS Created**, then **Pending** while it waits for transfer. Reopen this same incident to check progress or retry delivery, using the original SOS ID.
 4. Show delivery and rescue progress separately. Apply verified updates according to the [SOS status lifecycle](#sos-delivery-and-rescue-status-lifecycle) so a delayed message cannot make the displayed rescue status go backward.
 
 ### Rescue team flow — Receive and respond
 
-1. Enter the Rescue Team view with a verified account. The [team verification flow](#p0-rescue-team-verification-and-basic-security) describes approval and proposed access checks for online and offline sessions.
-2. Open the assigned or directly received SOS from the incident list. Review its township and map position when available, the request time, and the reported needs. Show AI-derived details as such and provide the original report where available.
+1. Enter the Rescue Team view with a locally pre-enrolled test identity in P0. The [team verification flow](#p0-rescue-team-verification-and-basic-security) describes test trust and later production account approval.
+2. Open the SOS received directly or through a relay. Review its township and map position when available, the request time, and the reported needs. In P1, label AI-derived details and provide the original report where available.
 3. Select **Acknowledge** after reviewing the request. As the response progresses, use **On the Way** and **Rescued** to report the corresponding events. Save each update against the same SOS ID so delivery can continue if the connection drops.
 4. Show whether an update is waiting to be sent or has been transferred over the selected path. A team member can reopen the incident and see its latest status while an update is pending delivery to the citizen.
 
-### Online exchange — Server between the two devices
+### Online exchange · P1
 
 | Step | Citizen | Rescue team |
 | --- | --- | --- |
@@ -45,18 +82,20 @@ Server receipt confirms that the request reached the server. **Acknowledged** ap
 
 | Step | Citizen | Rescue team |
 | --- | --- | --- |
-| 1. Establish a nearby connection | Use the cached township match when available. The saved SOS stays pending while the device looks for a suitable nearby verified team device. | Make the Rescue Team device available for nearby exchange. |
+| 1. Establish a nearby connection | Use the cached township match when available. If the directory has no match, check credentials presented by nearby teams. The SOS stays pending while the app looks for an eligible team. | Make the Rescue Team device available for nearby exchange and present its credential. |
 | 2. Transfer and review | See direct team-device receipt once the receiving device confirms that it saved the SOS. | Receive and open the locally saved SOS. Review the report and select **Acknowledge**. |
 | 3. Return the update | Receive the verified status directly and see it under the original SOS ID. | Send the saved status directly to the originating citizen device during the current connection or the next one. |
-| 4. Reconnect if needed | Keep the SOS available and show the last verified status received. A request that has yet to transfer continues to show **Pending**. | Keep an unsent update pending until the devices reconnect or the online path becomes available. |
+| 4. Reconnect if needed | Keep the SOS available and show the last verified status received. A request that has yet to transfer continues to show **Pending**. | Keep an unsent update queued until the devices reconnect or an eligible relay can carry it back. P1 adds server delivery. |
 
-Direct offline transfer and direct status return are P0. See the [direct offline communication flow](#p0-direct-offline-communication) for discovery, receipts, and retries. Forwarding through intermediate phones is P1. If the same SOS later arrives online, keep a single incident keyed by its SOS ID.
+P0 supports both [direct offline communication](#p0-direct-offline-communication) and [multi-hop relay](#p0-multi-hop-relay). Either path uses the same SOS ID. When P1 adds online delivery, the same SOS arriving through the server also resolves to that incident.
 
-## P0 SOS processing flows
+## P1 SOS processing flows
 
 AI adds information to a citizen's report. SOS creation, location capture, township matching, and delivery can proceed while AI is still running or unavailable. The citizen can send a basic SOS at any point in these flows. One-Touch SOS uses the preset request and bypasses AI entirely.
 
 ### Burmese voice SOS
+
+The other team owns development and evaluation of the Burmese speech-to-text component. RescueLink's Flutter team owns recording, the integration interface, SOS storage/delivery, and display. Agree on supported audio format, invocation method (on-device or service), Unicode transcript, optional confidence, errors, and a model version before integration. Speech processing is P1 and must never block the basic P0 SOS.
 
 1. The citizen records a Burmese voice report. If microphone access is denied or recording fails, offer Burmese text or the basic SOS immediately.
 2. Transcribe the recording into Burmese, then extract the emergency details present in the transcript, such as the situation, number of people, injuries, or requested help. Keep the recording, transcript, and extracted details identifiable as distinct sources when available.
@@ -77,13 +116,13 @@ AI adds information to a citizen's report. SOS creation, location capture, towns
 ### Sending before processing completes
 
 - Save and send the basic SOS with its unique ID, request time, delivery status, and location when available. Include any content ready for that path. If no connection is available, save it as pending for transfer.
-- The proposed online flow can include the original text, audio, or image when available. For direct offline P0, plan for a basic SOS with any available compact text details, such as the citizen's text or a usable transcript. Set payload limits during review. [Full offline audio and image transfer](#p1-full-offline-media-transfer) remains P1.
+- The P1 online flow can include the original text, audio, or image when available. P0 direct and relay paths carry the basic One-Touch SOS and rescue updates. In P1, review payload limits for adding compact text details to those paths. [Full offline audio and image transfer](#p1-full-offline-media-transfer) remains P1.
 - On the rescue screen, distinguish citizen input, AI-derived details, and fields that remain unknown. Show model confidence when available and flag uncertain output for review. If the original media did not transfer, indicate that it is unavailable on that device.
 - Show whether processing is in progress, unavailable, or unsuccessful independently of SOS delivery and rescue progress. A model failure leaves an already saved SOS available under the same ID. Whether and how to share later AI results for that incident is open for review.
 
 ## P1 AI semantic compression
 
-The proposed flow creates a compact report for transfers with limited payload space, including [P1 multi-hop relay](#p1-multi-hop-relay). Compression is optional. It can shorten the report text, while the basic SOS remains ready to send through the P0 paths. The original report stays associated with the same SOS and is available to the team when transfer and access allow it.
+The proposed flow creates a compact report for transfers with limited payload space, including when richer reports use the [P0 relay path](#p0-multi-hop-relay). Compression is optional. It can shorten the report text, while the basic SOS remains ready to send through the P0 paths. The original report stays associated with the same SOS and is available to the team when transfer and access allow it.
 
 ### Details to preserve
 
@@ -136,20 +175,20 @@ For the planning walkthrough, compare a report of people trapped by rising flood
 
 | Path | SOS toward team | Status toward citizen |
 | --- | --- | --- |
-| Online · P0 | Citizen → server → assigned verified team | Team → server → citizen, with push notifications as a candidate alert |
 | Direct offline · P0 | Citizen device → nearby verified team device | Team device → originating citizen device over a direct connection |
-| Multi-hop offline · P1 | Citizen device → intermediate devices → team device | Team device → intermediate devices → originating citizen device |
+| Multi-hop offline · P0 | Citizen device → intermediate devices → team device | Team device → intermediate devices → originating citizen device |
+| Online · P1 | Citizen → server → assigned verified team | Team → server → citizen, with push notifications as a candidate alert |
 
 Save pending SOS requests locally and retain their IDs across retries and transport changes. A server receipt, team-device receipt, and rescue acknowledgement each establish different events. A direct offline status update can reach the citizen when the two devices establish a connection. Showing verified rescue status requires a team update the app can authenticate.
 
 ## P0 direct offline communication
 
-This proposed flow uses the Nearby Connections API as the candidate transport. It covers a citizen device and an eligible verified rescue-team device within direct connection range.
+This flow targets an interoperable Flutter nearby plugin for direct exchange between Android and iOS phones. The Kotlin `0.2-demo` uses one connection at a time and `0.3-demo` adds [Nearby Star mode](#multi-device-sos-intake-in-nearby-star-mode). Those are reference implementations; the Flutter transport and four-phone hardware test are pending.
 
 ### Discover and connect
 
 1. The citizen app saves the SOS and adds it to the local outbox before looking for a nearby team. The rescue app makes the device discoverable when its team is available for nearby exchange. Plan to start with active, foreground screens on both devices. If nearby access is unavailable or permission is denied, retain queued messages and show what needs to be enabled.
-2. Discovery exposes the app service and role only. The citizen app uses the [cached township match](#p0-township-matching) and checks the team's identity after connection, before sharing the SOS. Keeping location, SOS IDs, and report details inside the verified exchange protects them from discovery broadcasts.
+2. Discovery exposes only connection metadata. The citizen app checks the team's identity after connection, before sharing the SOS. Use local test enrollment and the [township match](#p0-township-matching) in P0; formal credentials for newly formed teams follow in P1. A one-time team code or preloaded test key can pin the expected team identity. Location, SOS IDs, and report details stay inside the verified exchange.
 3. During the first exchange, save an association with the originating citizen device for later status delivery. A team can return an update on the same connection. If they disconnect, the citizen can reopen the status screen to look for the team again. The devices check the saved peer association after reconnecting, so the team can return the update to the original guest device. The identity and offline verification mechanism remains open.
 
 ### Transfer and confirm delivery
@@ -170,7 +209,22 @@ A nearby connection or a completed send attempt still leaves delivery unconfirme
 
 For the contest demo, disconnect the devices after the team saves the SOS but before the citizen receives the receipt. On reconnect, verify that the team has one incident and the citizen sees delivery confirmed. Repeat with a team status update and its return receipt.
 
-## P1 multi-hop relay
+### Multi-device SOS intake in Nearby Star mode
+
+Target a star-shaped intake topology if the validated Flutter transport supports multiple independent sessions concurrently. The Kotlin reference used Nearby `P2P_STAR`; the first Flutter transport candidate uses BLE/LAN connections, so its concurrency and capacity must be measured separately. The rescue phone advertises as the hub, and each nearby citizen phone discovers it and opens its own direct connection. Keep the rescue phone available for new connections while it has capacity, even if a team member is reviewing another SOS. Authenticate each session before exchanging incident details.
+
+| Situation | Proposed behavior |
+| --- | --- |
+| Several citizens send an SOS at once | Validate and save each request under its `sos_id` and authenticated originating device identity. Add each new incident to the rescue inbox and send its receipt on the connection that supplied it. A matching retry receives another receipt for the same incident. |
+| The rescue phone reaches its connection or intake limit | Pause new connections or decline them until capacity returns. A citizen who has yet to receive a receipt sees **Pending**. Their device keeps the SOS locally and retries with the same ID after a short delay, staggered so multiple phones do not retry together. The rescue phone resumes accepting connections when capacity returns. |
+| The team taps **Acknowledge SOS** | Save the update with its `update_id`, `sos_id`, and the incident's originating device identity. Send it only to that device on its active connection, then wait for its matching receipt. Other citizens' connections and queued updates continue independently. |
+| The originating citizen has disconnected | Keep the update queued for that device. When it reconnects, verify the saved device association and send the same update on its new connection. Nearby endpoint IDs identify active connections. Persist the authenticated device identity to recognize a returning guest. |
+
+The `0.3-demo` hub reserves up to four sessions, including those being verified. It declines excess sessions and releases idle ones as the foreground app checks its outbox. The app keeps queued requests and acknowledgements in SQLite across reconnects and language switches. The phone test will establish the practical capacity on pilot devices.
+
+Use one rescue phone and three citizen phones with internet off. Send three SOS requests close together and verify that the rescue inbox shows three distinct incidents. Acknowledge them in a different order and confirm each citizen receives only the update for their own SOS. Run the reconnect test with one citizen disconnected during acknowledgement. For the busy test, temporarily cap the hub at two connections and confirm that a waiting request resumes as capacity returns, with one saved incident and one copy of each update.
+
+## P0 multi-hop relay
 
 Multi-hop relay lets nearby phones carry messages between a citizen device and a rescue team that cannot connect directly. Each hop is a separate nearby connection and may happen at a different time. The [direct offline exchange](#p0-direct-offline-communication) stays in P0.
 
@@ -194,6 +248,16 @@ Multi-hop relay lets nearby phones carry messages between a citizen device and a
 
 **Example from concept image 4** — A sends an SOS to B, B later encounters C, and C later encounters the rescue team D. The team's acknowledgement travels D → C → B → A on later contacts. A shows **Relayed** after B saves the SOS and **Acknowledged** after the verified team update reaches A.
 
+### Three-phone offline relay test
+
+1. Use a guest citizen phone A, an opted-in relay phone B, and a pre-enrolled test rescue phone C. Include both Android and iOS among the three phones, rotating roles in subsequent runs. Turn off internet access on all three and keep the Nearby radios enabled. Keep A and C beyond direct range for the entire test. Move B so it connects to one endpoint at a time.
+2. With B near A, send a One-Touch SOS and record its ID. Confirm A shows **Relayed** after B saves it. A should still be waiting for a rescue response. Disconnect B from A and reopen the relay app before approaching C to check that the SOS stayed queued.
+3. Bring B near C. Confirm C receives one incident under the original SOS ID. Acknowledge it on C, check that B saves the team response for return, and disconnect B from C.
+4. Return B to A. Confirm A displays **Acknowledged** only after verifying the team's update under the original SOS ID. Capture the SOS ID, update ID, and each device's status during the round trip.
+5. Repeat with a disconnect before a hop receipt, once on the outbound SOS and once on the return acknowledgement. On reconnection, check that the sender retries the same message and that the recipient still has one incident and one copy of the update.
+
+The [four-phone Nearby Star test](#multi-device-sos-intake-in-nearby-star-mode) checks concurrent direct intake. The three-phone test checks delivery across separate encounters.
+
 ## P1 full offline media transfer
 
 This proposed flow sends the original voice recording or image attached to an SOS to an authorized rescue team over a nearby connection. Send the basic SOS first and give rescue status messages priority over attachments. Show media progress separately so a team can review and acknowledge a delivered SOS while its media is still pending.
@@ -216,13 +280,13 @@ This proposed flow sends the original voice recording or image attached to an SO
 
 Track progress per receiving device. If another authorized team device takes over, it reports its own saved parts. For the planning walkthrough, send five of eight parts of a voice recording, disconnect both devices, and reconnect. The sender should send only parts six through eight, and the team should see one complete recording under the original SOS.
 
-The baseline proposal covers direct device-to-device media transfer. Whether intermediate phones may carry protected media, and under what storage and expiry limits, remains open for the [P1 relay design](#p1-multi-hop-relay).
+The baseline proposal covers direct device-to-device media transfer. Whether the [relay path](#p0-multi-hop-relay) will also carry protected attachments in P1 remains open, including storage and expiry limits.
 
 ## P0 township matching
 
 These are proposed routing rules for review. The SOS can be saved before its township or team is known. Keep the reported township, the selected team, and delivery progress separate so a match never implies the team received or acknowledged the request.
 
-### Online matching
+### Online matching · P1
 
 1. The server receives the SOS with its existing ID, any GPS coordinates and accuracy, and any township the citizen selected.
 2. Use the server's township boundaries to resolve usable coordinates. When coordinates are missing or ambiguous, check the citizen's selected township against the server directory. Keep its source as citizen-reported.
@@ -230,8 +294,8 @@ These are proposed routing rules for review. The SOS can be saved before its tow
 
 ### Offline matching
 
-1. The app checks usable coordinates against preloaded township polygons in GeoJSON. If the point falls clearly inside one polygon, use that township ID. If GPS is missing or the match is ambiguous, offer the same optional township selection using the cached list.
-2. Look up coverage and team verification in the cached directory. Treat last reported availability as a hint. The app can match a team while waiting for a nearby connection to an eligible device. If the cache cannot support a match, keep the SOS pending for a later match or server delivery.
+1. The app checks usable coordinates against preloaded township polygons in GeoJSON. If the point falls clearly inside one polygon, use that township ID. If GPS is missing or the match is ambiguous, offer the optional township picker using the local boundary dataset.
+2. Use the cached directory to find teams covering the township when available. Treat last reported availability as a hint. If the directory is missing or has no suitable entry, check whether a nearby team presents a [valid credential covering the township](#verify-a-new-team-without-a-cached-directory). Keep the SOS pending while there is no eligible match.
 3. Transfer the saved SOS directly when an eligible team's device is reachable and can be verified under the offline verification policy. Show delivery only after that device confirms it saved the SOS. If the SOS later syncs to the server, reuse its ID and reconcile any recorded receipt or acknowledgement before routing again.
 
 The team directory records the team ID, organization, township coverage, resources, verification status, and last reported availability. Later matching can factor in current team position, physical access, and available equipment.
@@ -247,7 +311,7 @@ The team directory records the team ID, organization, township coverage, resourc
 ### Assigned rescue team unavailable
 
 1. If availability records or a team response indicate the assigned team cannot take the request, look for another eligible verified team covering that township. If none can take it, consider a verified team in a neighboring township under the fallback policy.
-2. Online, the server checks the registered directory and records the reassignment against the original SOS ID. Offline, the app considers only candidates in the cached directory and can transfer directly only to a reachable, verified team device. A failed connection leaves delivery pending. How long to wait before trying another team is open.
+2. Online, the server checks the registered directory and records the reassignment against the original SOS ID. Offline, the app considers reachable teams whose credentials establish eligibility under the fallback policy, using the cached directory as a source of candidates. A failed connection leaves delivery pending. How long to wait before trying another team is open.
 3. If there is no eligible replacement, retain the SOS and show that no team is assigned or that delivery to the selected team is still pending, as applicable. Retry when connection or directory information changes. If a team has already acknowledged the SOS, the proposed rule is to require a coordinated handoff before assigning another team.
 
 For the Maubin demo, an SOS inside the sample Maubin boundary first matches the verified team assigned there. A neighboring-township team is considered only after eligible local options are exhausted and the fallback policy allows it. The demo uses illustrative coverage and availability.
@@ -256,16 +320,39 @@ For the Maubin demo, an SOS inside the sample Maubin boundary first matches the 
 
 This is a proposed approval and verification flow. Verification determines who can receive protected incident details and issue rescue updates. Citizens can still create a basic SOS without an account.
 
-### Team application and approval
+### P0 test trust and verified offline relay
 
-| Step | Proposed flow |
-| --- | --- |
-| 1. Submit for review | The applicant provides the organization name, relevant township and requested coverage, and person-in-charge details. The application is **Pending review**. |
-| 2. Review | An authorized reviewer checks the organization, its township coverage, and the person-in-charge's authority to represent it. The reviewer can request clarification, approve, or reject. Review is an administrative function outside the two app roles. |
-| 3. Grant team access | Approval marks the team **Verified**, registers its approved coverage, and enables Rescue Team access for authorized members. A member can enroll a device for offline use while online. The server issues a time-limited credential that binds the enrolled device's public key to its team and permitted scope. |
-| 4. Suspend or revoke | An authorized reviewer can suspend or revoke team access or revoke a lost device's credential. Record the reviewer, decision, and time. The server applies the change to online access and distributes updated verification data for offline devices to refresh. |
+Pre-enroll test rescue device public keys through an offline setup procedure or bundle sample trust data. Verify possession of the appropriate key before accepting a protected exchange. Sign team receipts and acknowledgements over the original message IDs and status so the originating citizen can verify them independently of the relay. A relay transports protected envelopes and cannot authorize team responses. Keep private keys in protected device storage and retain pending messages whenever verification fails. A successful test demonstrates offline communication using test identities; production approval and revocation follow in P1.
 
-### Verify rescue updates online
+### Administrator website
+
+P1 · Deferred until the offline prototype is validated.
+
+The proposed private website gives authorized administrators a review queue, team records, and a list of each team's enrolled devices and credentials. The website uses the backend when connected. The Flutter app has the existing **Citizen** and **Rescue Team** roles. The backend checks the administrator's permission and scope for each review, issuance, or revocation action. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request)
+
+#### Review and approve a rescue team
+
+1. A team submits its organization name, relevant township and requested coverage, and person-in-charge details. Its application appears as **Pending review** in the website queue.
+2. An administrator opens the application and checks the organization, the proposed coverage, and the person-in-charge's authority to represent it. The administrator can request more information, approve the application with specific coverage, or reject it. Record who made the decision, when, and why.
+3. Approval marks the team **Verified**, adds the approved coverage to the team directory, and enables Rescue Team access for authorized members. Device enrollment follows team approval and determines which phones can use that access offline.
+
+#### Issue or renew an offline credential
+
+1. An authorized team member signs in while online and enrolls the rescue phone. The phone generates its key pair and proves it controls the public key it submits. The private key stays on the phone.
+2. The administrator reviews the device enrollment under the approved team and authorizes issuance. The backend checks that the team and member are active and that the requested permissions fit the approved coverage. It signs a time-limited credential with a unique ID that binds the device public key to the team, coverage, permissions, and validity period. The issuer's signing key stays with the backend.
+3. The team phone receives and saves the credential for nearby exchanges. The website shows the device, credential ID, scope, expiry, and status. Renewal checks the same team and device eligibility before issuing a replacement. Repeating the same issuance request returns the existing result so the administrator can safely retry after a network interruption.
+
+#### Suspend a team or revoke a credential
+
+1. The administrator selects a single device credential, such as one for a lost phone, or suspends or revokes the whole team's access. The website shows the affected devices before confirmation and records the administrator, time, reason, and affected IDs.
+2. The backend blocks the affected access online and publishes updated signed revocation data. Revoking one device leaves other eligible devices on the team active. Suspending or revoking the team affects its credentials and blocks further issuance while that access state applies.
+3. An offline citizen phone applies revocations when it receives fresh trusted verification data. Until then, verification depends on the credential validity and the [offline freshness rules](#verify-rescue-updates-directly-offline). The website records when the server applied the decision and when the updated data was published. [IETF guidance on revocation freshness](https://datatracker.ietf.org/doc/html/rfc5280#section-8)
+
+If temporary field approval is adopted, an administrator could grant a coordinator time-limited signing authority through the website. See the [local coordinator flow](#local-coordinator-offline-approval) for how that authority is used at the scene.
+
+For the planning walkthrough, approve a team and enroll two phones. Verify that one phone can present its credential to an offline citizen. Revoke that phone's credential in the website and refresh the citizen app's verification data. Confirm that the revoked phone can no longer establish a verified exchange and the second phone can still do so.
+
+### Verify rescue updates online · P1
 
 1. An authenticated team member submits an update to the server for the existing `sos_id`. On every submission, the server checks active membership, current team verification, and whether that team is assigned to the incident or has an authorized handoff. Check incident access for reads as well as writes. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request)
 2. The server validates the requested status change and records the approved update with its `update_id` and authenticated team identity. If an identical update is resent, return the existing result. Reject a conflicting payload using the same update ID.
@@ -273,10 +360,51 @@ This is a proposed approval and verification flow. Verification determines who c
 
 ### Verify rescue updates directly offline
 
-1. While online, devices obtain trusted issuer keys and time-bounded verification data, including known revocations. Before sharing an SOS, the citizen app checks the enrolled team's credential and verifies that the nearby peer controls the corresponding key and is eligible to receive the incident. A cached directory entry helps matching and supplies team context.
+The following formal credential lifecycle is P1. P0 uses the locally enrolled test keys described above, including independent verification of relayed updates.
+
+1. Bundle a baseline set of trusted issuer keys with the app and refresh verification data, including known revocations, when internet is available. Before sharing an SOS, the citizen app checks the team's credential and verifies that the nearby peer controls the corresponding key and is eligible to receive the incident. A cached directory entry helps matching and supplies team context.
 2. The team device signs the status update, including the message version, `sos_id`, `update_id`, `team_id`, status, and update timestamp. The citizen device verifies the credential, its scope and validity, and the signature over those fields before applying the update. It also checks that the team is authorized for this SOS and that the update has yet to be applied. [NIST Digital Signature Standard](https://csrc.nist.gov/pubs/fips/186-5/final)
 3. Reject updates with an invalid signature, a known revoked credential, or a team outside the incident's authorized scope. If the credential is missing or expired, or the trust data is too old, leave verification pending until it can be checked online. Keep the last verified rescue status and withhold a delivery receipt for the new update. An SOS still waiting for transfer remains available for another eligible device or for online delivery. An offline device relies on its last trusted revocation information until it refreshes. [IETF guidance on revocation freshness](https://datatracker.ietf.org/doc/html/rfc5280#section-8)
 4. When internet returns, refresh verification data and reconcile offline updates with the server using the original IDs and proof. If the server finds an authorization conflict, flag it for review and use the server's confirmed status for the online view.
+
+### Verify a new team without a cached directory
+
+P1 · Formal credential enrollment and verification.
+
+The proposed first-install package includes trusted issuer public keys and baseline township data. The team directory helps find candidates. An eligible team can establish its identity and coverage using a signed credential it brings to the nearby connection, even if the citizen has never downloaded the directory. [IETF certificate validation guidance](https://datatracker.ietf.org/doc/html/rfc5280#section-6)
+
+| How the new team is approved | Proposed credential path |
+| --- | --- |
+| The team or approving authority can get online | Use the [administrator website](#administrator-website) to approve the team and authorize a short-lived credential. The rescuer saves it on the enrolled phone and can present it later to an offline citizen. |
+| The team and citizen are offline | A pre-authorized [local coordinator](#local-coordinator-offline-approval) could issue a temporary team credential at the scene. The citizen app checks both the team's credential and the coordinator's delegation. |
+
+1. The nearby team presents its credential and any delegation needed to trace it to an issuer the app trusts. The credential identifies the team, binds its device public key, and states its authorized coverage, permissions, and validity period.
+2. The citizen app verifies the issuer and delegation, checks credential validity and the freshness of available trust data, and asks the nearby device to prove it holds the corresponding private key. The app compares the credential's coverage with the resolved or citizen-selected township. Share the SOS only after these checks pass. The unresolved-location policy still applies if the township is unknown.
+3. Bind the SOS to the authorized team and verify subsequent updates against that incident. The SOS keeps its original ID for later server reconciliation. If the app cannot verify the team or its coverage, keep the request **Pending** and retry with an eligible team. A P0 relay can carry an eligible protected message under the relay policy.
+
+For the planning walkthrough, start the citizen phone with the app's bundled trust and township data and an empty directory. With both phones offline, present a newly approved team's credential for the incident township, send an SOS, and verify the team's acknowledgement. Repeat with an expired credential, a credential from an unknown issuer, and a credential for a different township. In each of those cases, the request stays **Pending** and no verified acknowledgement appears.
+
+### Local coordinator offline approval
+
+P1 · This proposed flow gives an authorized coordinator a way to approve a newly formed rescue team when internet is unavailable. The coordinator uses a separate tool. The Flutter app keeps its Citizen and Rescue Team roles.
+
+#### Authorize the coordinator before a disaster
+
+1. An administrator uses the [administrator website](#administrator-website) to review the coordinator's identity, organization, and authority in the proposed area. The coordinator enrolls a device while online and proves it controls its signing key. The private key stays in protected storage on that device.
+2. The backend signs a delegation that binds the coordinator and device public key to specific townships or a defined incident, permitted rescue credential actions, a validity window, and a maximum lifetime for temporary team credentials. The proposed delegation permits issuing team credentials within that scope. Issuer authority for additional coordinators stays with the backend.
+3. The coordinator device saves the delegation and prepares for offline use by syncing the applicable approval policy and signed verification data. The citizen app can check the delegation against its bundled trusted issuer keys. [IETF certificate validation guidance](https://datatracker.ietf.org/doc/html/rfc5280#section-6)
+
+#### Issue a temporary team credential offline
+
+1. With all devices offline, the coordinator reviews the team name, person in charge, and requested coverage in person. The team phone creates an enrollment request with its public key and proves it holds the corresponding private key. The coordinator confirms the enrollment request on the intended phone before approving it.
+2. The coordinator tool checks that its delegation is current and that the requested coverage and permissions fit its scope. It signs a temporary credential with a unique ID, the team ID, enrolled phone's public key, permitted coverage and actions, and expiry. The expiry stays within both the authorized lifetime and the coordinator delegation's own expiry. Save the decision and signed credential locally before handing it to the team phone. A retry of the same enrollment returns the same issuance record.
+3. The team phone stores the signed credential and the coordinator's delegation and presents both to the citizen app. The citizen app checks the chain to a trusted issuer, scope, validity, and proof of device key ownership before sharing an SOS. If the coordinator cannot issue a valid credential or the citizen cannot verify it, the SOS stays **Pending** under the existing offline flow.
+
+#### Reconcile approvals when internet returns
+
+The coordinator tool syncs its issuance records for administrator review. The backend checks the delegation, approved scope, credential IDs, and any revocation or authorization conflicts. The administrator website shows the field approvals and their review state. An administrator can revoke affected credentials or the coordinator's delegation, and citizen phones apply those changes when they receive fresh verification data.
+
+For the planning walkthrough, authorize a coordinator for sample Maubin coverage while online. Then take the coordinator, rescue, and citizen phones offline and use a citizen app with an empty team directory. Issue a temporary Maubin credential and verify the SOS round trip. Repeat with an expired delegation or a request outside Maubin to check that issuance is blocked and the SOS remains pending.
 
 ### Protect incident and verification data
 
@@ -296,11 +424,11 @@ These are proposed transition rules for review. **Delivery** records which devic
 | --- | --- |
 | **SOS Created** | The citizen app saves a new SOS locally and assigns its ID. |
 | **Pending** | The SOS is queued or a transfer was attempted without a matching receipt. A timeout or disconnect keeps the attempt pending for retry under the same SOS ID. |
-| **Received by server · P0** | The server confirms that it saved the SOS. The request can still be waiting for township matching, team assignment, or team delivery. |
-| **Relayed · P1** | An intermediate phone confirms that it saved the SOS for forwarding. |
-| **Delivered to team device · P0/P1** | A matching receipt from the intended rescue team confirms it saved the SOS. The receipt can return through the server, a direct connection, or a P1 relay. |
+| **Relayed · P0** | An intermediate phone confirms that it saved the SOS for forwarding. |
+| **Delivered to team device · P0** | A matching receipt from the intended rescue team confirms it saved the SOS. The receipt can return directly or through a relay. P1 adds server delivery. |
+| **Received by server · P1** | The server confirms that it saved the SOS. The request can still be waiting for township matching, team assignment, or team delivery. |
 
-After **SOS Created → Pending**, a matching server, relay, or team-device receipt adds its corresponding milestone. The paths can skip milestones. A direct offline exchange can go from **Pending** straight to **Delivered to team device**, and a P1 relay and the server can confirm separate copies in either order. Keep receipts by message, transport, and recipient. A later receipt or failed retry leaves stronger confirmation intact. If a new team takes over, track its delivery separately and keep the previous team's receipt in history.
+After **SOS Created → Pending**, a matching relay or team-device receipt adds its corresponding milestone. A direct offline exchange can go from **Pending** straight to **Delivered to team device**. In P1, server and relay receipts can arrive in either order. Keep receipts by message, transport, and recipient. A later receipt or failed retry leaves stronger confirmation intact. If a new team takes over, track its delivery separately and keep the previous team's receipt in history.
 
 A rescue update has its own delivery state under `update_id`. It starts pending, can be received by the server or relayed, and reaches **Delivered to citizen device** when the originating device confirms it saved the verified update. An acknowledgement from the rescue team is a rescue event, while the citizen device's receipt confirms transfer of that event.
 
@@ -325,7 +453,7 @@ The table shows the normal team workflow. A receiving device can move directly t
 | Two distinct updates report the same stage | Keep the verified events in history. The citizen's status remains at that stage, with no repeated progress alert. |
 | Authorization is unclear after a handoff | Hold the update for reconciliation and keep the last verified status attributed to the team that reported it. Apply a new team's update once its authority for that incident is established. |
 
-Use the verified rescue stages and the incident's team assignment to decide what advances the display. Arrival order and a device's reported clock time alone do not determine which rescue status is current. For the planning walkthrough, deliver **On the Way** directly offline, then deliver the earlier **Acknowledged** event online and resend the same **On the Way** update. The citizen should still see **On the Way**, with one copy of each verified event in history.
+Use the verified rescue stages and the incident's team assignment to decide what advances the display. Arrival order and a device's reported clock time alone do not determine which rescue status is current. For the P0 walkthrough, deliver **On the Way** directly offline, then deliver the earlier **Acknowledged** event through a relay and resend the same **On the Way** update. The citizen should still see **On the Way**, with one copy of each verified event in history.
 
 ## SOS and response data
 
@@ -343,11 +471,11 @@ Use a versioned message format shared by both roles and transports. The followin
 
 See the [status lifecycle](#sos-delivery-and-rescue-status-lifecycle) for citizen-facing labels and transition rules.
 
-### Sample JSON — One SOS across both P0 paths
+### Sample JSON — One SOS ID across direct offline and online delivery
 
 The examples use illustrative Maubin data for a One-Touch SOS and its acknowledgement. Each block groups the two messages for readability. The SOS and the update travel separately, with `communication_mode` identifying the transport. The authentication value is a placeholder. The team proof format remains open for review.
 
-#### Online — Citizen to server to team, then team to server to citizen
+#### Online · P1
 
 ```json
 {
@@ -386,7 +514,7 @@ The examples use illustrative Maubin data for a One-Touch SOS and its acknowledg
 }
 ```
 
-#### Direct offline — Citizen device to nearby team device and back
+#### Direct offline · P0
 
 ```json
 {
@@ -490,21 +618,26 @@ For an illustrative Maubin walkthrough, the shortest ambulance route crosses a b
 
 | Area | Candidate |
 | --- | --- |
-| Android app and local storage | Android Studio, Kotlin, Room / SQLite |
+| Mobile app and local storage | Flutter, Dart, Drift / SQLite |
+| Localization and location | Flutter ARB/gen-l10n, Geolocator candidate |
 | Backend and geospatial storage | Python, FastAPI, PostgreSQL with PostGIS |
-| Online alerts and nearby transfer | Firebase Cloud Messaging and Nearby Connections API |
+| Offline transfer | Flutter `nearby` 0.2.2 BLE/local Wi-Fi experiment, pending physical-device validation |
+| Online alerts · P1 | Firebase Cloud Messaging |
 | Offline maps and township boundaries | MapLibre and GeoJSON |
-| Speech, language, and image processing | whisper.cpp, lightweight custom Burmese NLP, and MobileNet / LiteRT |
+| Speech, language, and image processing · P1 | Other team's Burmese speech-to-text component, lightweight custom Burmese NLP, and MobileNet / LiteRT |
 | Model training | Python and PyTorch |
 
 ## Open decisions
 
 - Confirm launch coverage, boundary and team-directory sources, and cache refresh and expiry rules. Review the optional township picker, GPS accuracy and boundary ambiguity rules, and how to handle an SOS that remains unassigned after the server receives it.
 - Define the order among eligible teams in the same or neighboring townships, how long to wait before treating a team as unreachable, and how to coordinate handoffs after acknowledgement.
-- Confirm who reviews and revokes team access, what evidence is needed for approval, and the credential format, lifetime, refresh window, and offline handoff rules.
+- Confirm the administrator website's access scopes, who may approve or revoke credentials, what evidence is needed for approval, and the credential format, lifetime, refresh window, and offline handoff rules.
+- Confirm the first-install trust data, who may act as a local coordinator, the device tool and in-person checks they use, delegation and temporary credential limits, and how administrators resolve conflicts after reconnection.
 - Define how a guest device proves its identity when it reconnects, the permission prompts and background discovery behavior, receipt format, and retry timing. Review how to represent status corrections, incident reopening, and conflicting team updates during a handoff.
-- For P1 relay, define how phones opt in, how protected messages and return references work offline, which paths are eligible, and what expiry, hop, and storage limits apply.
+- Measure simultaneous Nearby Star connections on pilot phones and choose intake limits, retry delays, and when to release idle connections.
+- For P0 relay, define how phones opt in, how protected messages and return references work offline, which paths are eligible, and what expiry, hop, and storage limits apply.
 - Define which AI processing must run offline, direct offline limits for report text and transcripts, and whether later AI results should sync to an already delivered SOS. Agree on how to assess Burmese transcription, text extraction, and image classification on target devices.
+- Confirm the first-launch language choice, Burmese emergency glossary, township display names, and whether pilot devices need a bundled Myanmar font or legacy text support.
 - For P1 compression, agree on payload limits, the time budget, and how to evaluate whether Burmese summaries preserve critical facts and uncertainty.
 - For P1 prioritization, agree with rescue teams on review groups, qualifying signals, wait-time handling, override permissions, and how to evaluate the ordering with sample incidents before operational use.
 - For P1 media transfer, define supported formats, file and part size limits, partial-file retention, and whether relay phones can carry protected attachments.
