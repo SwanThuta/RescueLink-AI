@@ -67,7 +67,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get forwardQueue => 'ဆင့်ပို့ရန် သိမ်းထားသော စာများ';
 
   @override
-  String get locationUnavailable => 'တည်နေရာ မသိရှိရပါ';
+  String get locationUnavailable => 'တည်နေရာ မရရှိပါ';
 
   @override
   String get location => 'တည်နေရာ';
@@ -98,7 +98,7 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get savedPending =>
-      'သိမ်းထားပြီး ဆက်သွယ်မည့် လမ်းကြောင်းကို စောင့်နေသည်';
+      'သိမ်းပြီးပါပြီ။ ပို့နိုင်မည့် လမ်းကြောင်းကို စောင့်နေသည်။';
 
   @override
   String get pending => 'စောင့်ဆိုင်းနေဆဲ';
@@ -232,7 +232,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get invalidTeam => 'အဖွဲ့ သော့ချက် မမှန်ကန်ပါ။';
 
   @override
-  String get error => 'အဆင်မပြေပါ။ ထပ်မံကြိုးစားပါ။';
+  String get error => 'လုပ်ဆောင်မှု မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။';
 
   @override
   String get diagnostics => 'ချိတ်ဆက်မှု အချက်အလက်များ';
@@ -241,7 +241,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get copyLog => 'ချိတ်ဆက်မှုမှတ်တမ်း ကူးယူရန်';
 
   @override
-  String get none => 'မရှိပါ';
+  String get none => 'မရှိ';
 
   @override
   String get locationDenied => 'တည်နေရာ ခွင့်ပြုချက် မရပါ။ SOS ပို့နိုင်ပါသည်။';
@@ -251,7 +251,7 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get locationFailed =>
-      'တည်နေရာအသစ် မရပါ။ နောက်ဆုံး သိမ်းထားသည့် တည်နေရာကို ဆက်ထားမည်။';
+      'တည်နေရာအသစ် မရပါ။ နောက်ဆုံးသိမ်းထားသော တည်နေရာကို အသုံးပြုမည်။';
 
   @override
   String get staleLocation =>
@@ -286,7 +286,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get noTeam => 'စမ်းသပ်အဖွဲ့ မရွေးချယ်ရသေးပါ';
 
   @override
-  String get readyNoGps => 'တည်နေရာ မပါဘဲ SOS ပို့နိုင်ပါသည်';
+  String get readyNoGps => 'တည်နေရာမပါလည်း SOS ပို့နိုင်ပါသည်';
 
   @override
   String get helpFooter =>
