@@ -104,16 +104,16 @@ class AppLocalizationsMy extends AppLocalizations {
   String get pending => 'စောင့်ဆိုင်းနေဆဲ';
 
   @override
-  String get relayed => 'ဆင့်ပို့ရန် လက်ခံထားသည်';
+  String get relayed => 'ဆင့်ပို့ရန် ဖုန်းတစ်လုံးက သိမ်းထားသည်';
 
   @override
-  String get delivered => 'ကယ်ဆယ်ရေးအဖွဲ့ လက်ခံသိမ်းထားသည်';
+  String get delivered => 'ကယ်ဆယ်ရေးအဖွဲ့ထံ ရောက်ရှိပြီး';
 
   @override
-  String get acknowledged => 'ကယ်ဆယ်ရေးအဖွဲ့ အတည်ပြုလက်ခံပြီး';
+  String get acknowledged => 'ကယ်ဆယ်ရေးအဖွဲ့က အတည်ပြုပြီး';
 
   @override
-  String get onTheWay => 'ကယ်ဆယ်ရန် လာနေပါပြီ';
+  String get onTheWay => 'ကယ်ဆယ်ရေးအဖွဲ့ လာနေပါပြီ';
 
   @override
   String get rescued => 'ကယ်ဆယ်ပြီးပါပြီ';
@@ -122,10 +122,10 @@ class AppLocalizationsMy extends AppLocalizations {
   String get responding => 'တုံ့ပြန်နေသည်';
 
   @override
-  String get onTheWayAction => 'လာနေကြောင်း အကြောင်းကြားရန်';
+  String get onTheWayAction => 'လာနေပြီဟု အသိပေးရန်';
 
   @override
-  String get rescuedAction => 'ကယ်ဆယ်ပြီးကြောင်း သတ်မှတ်ရန်';
+  String get rescuedAction => 'ကယ်ဆယ်ပြီးဟု သတ်မှတ်ရန်';
 
   @override
   String get rescuedConfirm =>
@@ -159,7 +159,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get emptyInbox => 'SOS မရရှိသေးပါ။';
 
   @override
-  String get ackAction => 'SOS ကို အတည်ပြုလက်ခံရန်';
+  String get ackAction => 'SOS ကို လက်ခံကြောင်း အတည်ပြုရန်';
 
   @override
   String get teamSetup => 'ကယ်ဆယ်ရေးအဖွဲ့သော့ ထည့်ရန်';
