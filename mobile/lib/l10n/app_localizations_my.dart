@@ -27,7 +27,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get sos => 'SOS';
 
   @override
-  String get sendSos => 'အကူအညီ တောင်းရန်';
+  String get sendSos => 'အကူအညီတောင်းရန်';
 
   @override
   String get sosHelp => 'နှိပ်၍ SOS ကို သိမ်းပြီး ပို့ပါ။';
@@ -79,7 +79,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get locationSaved => 'နောက်ဆုံးသိရှိထားသော တည်နေရာ';
 
   @override
-  String get locationUpdate => 'တည်နေရာ ရယူရန်';
+  String get locationUpdate => 'တည်နေရာအသစ် ရယူရန်';
 
   @override
   String get accuracy => 'တိကျမှု';
@@ -88,7 +88,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get meters => 'မီတာ';
 
   @override
-  String get requestHistory => 'ကျွန်ုပ်၏ SOS တောင်းဆိုမှုများ';
+  String get requestHistory => 'ကျွန်ုပ်၏ SOS များ';
 
   @override
   String get emptyHistory => 'တောင်းဆိုမှု မရှိသေးပါ။';
@@ -150,7 +150,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get incident => 'SOS တောင်းဆိုမှု';
 
   @override
-  String get rescueInbox => 'ရောက်ရှိလာသော SOS များ';
+  String get rescueInbox => 'ရရှိထားသော SOS များ';
 
   @override
   String get newRequests => 'တောင်းဆိုမှုအသစ်များ';
@@ -220,7 +220,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get pasteTeam => 'ကယ်ဆယ်ရေးအဖွဲ့ သော့ချက် ကူးထည့်ရန်';
 
   @override
-  String get saveTeam => 'အဖွဲ့ သော့ချက် သိမ်းရန်';
+  String get saveTeam => 'ကယ်ဆယ်ရေးအဖွဲ့ သော့ချက်သိမ်းရန်';
 
   @override
   String get teamHint => 'ကယ်ဆယ်ရေးဖုန်းမှ မျှဝေထားသော သော့ချက်ကို ကူးထည့်ပါ။';
@@ -271,7 +271,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get reload => 'ထပ်ကြိုးစားရန်';
 
   @override
-  String get copyCoords => 'ကိုဩဒီနိတ် ကူးယူရန်';
+  String get copyCoords => 'တည်နေရာကိုဩဒီနိတ် ကူးယူရန်';
 
   @override
   String get radioMode => 'ချိတ်ဆက်မှု ပုံစံ';
