@@ -30,7 +30,7 @@ class AppLocalizationsMy extends AppLocalizations {
   String get sendSos => 'အကူအညီ တောင်းရန်';
 
   @override
-  String get sosHelp => 'နှိပ်၍ အကူအညီတောင်းခံမှုကို သိမ်းဆည်းပြီး ပို့ပါ။';
+  String get sosHelp => 'နှိပ်၍ SOS ကို သိမ်းပြီး ပို့ပါ။';
 
   @override
   String get testBuild => 'စမ်းသပ်ဗားရှင်း • စမ်းသပ်မှုအတွက်သာ အသုံးပြုပါ။';

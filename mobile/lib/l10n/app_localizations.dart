@@ -140,7 +140,7 @@ abstract class AppLocalizations {
   /// No description provided for @sosHelp.
   ///
   /// In en, this message translates to:
-  /// **'Tap to save and send a help request.'**
+  /// **'Tap to save and send SOS'**
   String get sosHelp;
 
   /// No description provided for @testBuild.

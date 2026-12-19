@@ -30,7 +30,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendSos => 'Request help';
 
   @override
-  String get sosHelp => 'Tap to save and send a help request.';
+  String get sosHelp => 'Tap to save and send SOS';
 
   @override
   String get testBuild => 'Pilot test • Use sample incidents only';
