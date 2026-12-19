@@ -82,10 +82,6 @@ class AppLocalizationsMy extends AppLocalizations {
   String get locationUpdate => 'တည်နေရာ ရယူရန်';
 
   @override
-  String get locationHelp =>
-      'တိကျမှုနှင့် ရယူချိန်ကို တောင်းဆိုမှုတွင် ထည့်ပေးမည်။';
-
-  @override
   String get accuracy => 'တိကျမှု';
 
   @override
@@ -166,11 +162,11 @@ class AppLocalizationsMy extends AppLocalizations {
   String get ackAction => 'SOS ကို အတည်ပြုလက်ခံရန်';
 
   @override
-  String get teamSetup => 'စမ်းသပ်ကယ်ဆယ်ရေးအဖွဲ့ကို ချိတ်ဆက်ရန်';
+  String get teamSetup => 'ကယ်ဆယ်ရေးအဖွဲ့သော့ ထည့်ရန်';
 
   @override
   String get teamSetupHelp =>
-      'စမ်းသပ်အဖွဲ့၏ သော့ချက် ထည့်သွင်းသည်အထိ တောင်းဆိုမှုများကို သိမ်းထားမည်။';
+      'အဖွဲ့သော့ မရှိသေးပါ။ SOS ကို ဤဖုန်းတွင် သိမ်းထားမည်။';
 
   @override
   String get teamTrusted => 'စမ်းသပ်ကယ်ဆယ်ရေးအဖွဲ့ သတ်မှတ်ပြီး';

@@ -239,12 +239,6 @@ abstract class AppLocalizations {
   /// **'Update location'**
   String get locationUpdate;
 
-  /// No description provided for @locationHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Accuracy and time are included with the request.'**
-  String get locationHelp;
-
   /// No description provided for @accuracy.
   ///
   /// In en, this message translates to:

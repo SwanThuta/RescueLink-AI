@@ -81,9 +81,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get locationUpdate => 'Update location';
 
   @override
-  String get locationHelp => 'Accuracy and time are included with the request.';
-
-  @override
   String get accuracy => 'Accuracy';
 
   @override
@@ -163,11 +160,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ackAction => 'Acknowledge SOS';
 
   @override
-  String get teamSetup => 'Connect a test rescue team';
+  String get teamSetup => 'Add rescue team key';
 
   @override
   String get teamSetupHelp =>
-      'Requests are saved until a test team key is added.';
+      'No team key — SOS will be saved on this phone.';
 
   @override
   String get teamTrusted => 'Test rescue team configured';
