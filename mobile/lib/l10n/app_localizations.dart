@@ -398,13 +398,13 @@ abstract class AppLocalizations {
   /// No description provided for @teamSetup.
   ///
   /// In en, this message translates to:
-  /// **'Connect a test rescue team'**
+  /// **'Add rescue team key'**
   String get teamSetup;
 
   /// No description provided for @teamSetupHelp.
   ///
   /// In en, this message translates to:
-  /// **'Requests are saved until a test team key is added.'**
+  /// **'No team key — SOS will be saved on this phone.'**
   String get teamSetupHelp;
 
   /// No description provided for @teamTrusted.

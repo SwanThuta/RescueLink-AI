@@ -163,8 +163,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teamSetup => 'Add rescue team key';
 
   @override
-  String get teamSetupHelp =>
-      'No team key — SOS will be saved on this phone.';
+  String get teamSetupHelp => 'No team key — SOS will be saved on this phone.';
 
   @override
   String get teamTrusted => 'Test rescue team configured';
